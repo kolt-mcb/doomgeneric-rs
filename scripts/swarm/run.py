@@ -4,7 +4,8 @@
     python3 scripts/swarm/run.py ref|port FILTER
 
 Cases: every *.case file in $SWARM_CASES (default ./cases).
-Output: $SWARM_OUT/<case file name>.out (001.case gives 001.case.out) (default ./out-ref or ./out-port).
+Output: $SWARM_OUT/<case name>.out, the case file's whole name with .out appended
+(default ./out-ref or ./out-port); 001.case gives 001.case.out.
 
 FILTER picks which trace lines are compared (ref/HARNESS.md):
   all    every line
