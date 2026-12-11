@@ -5,3 +5,12 @@
 wad
 math
 save
+title
+menu
+demo-state
+demo-sound
+demo-video
+play-state
+play-sound
+play-video
+finale
