@@ -9,6 +9,9 @@
 //! Exit code 3 means "this mode is not implemented yet".
 #![forbid(unsafe_code)]
 
+mod harness;
+mod state;
+
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
@@ -18,6 +21,7 @@ fn main() -> ExitCode {
     match mode {
         "wad" if args.len() == 4 => wad_mode(&args[2], &args[3]),
         "math" if args.len() == 4 => math_mode(&args[2], &args[3]),
+        "run" if args.len() == 5 => harness::run_mode(&args[2], &args[3], &args[4]),
         "run" | "wad" | "math" => {
             eprintln!("doom-headless: mode {mode} is not implemented yet");
             ExitCode::from(3)
@@ -30,7 +34,7 @@ fn main() -> ExitCode {
 }
 
 /// `iwad_path` in the harness: names are file names in `$DOOM_IWAD_DIR`.
-fn iwad_path(name: &str) -> Option<String> {
+pub(crate) fn iwad_path(name: &str) -> Option<String> {
     if name.contains('/') || name == ".." || name == "." {
         return None;
     }
@@ -39,7 +43,7 @@ fn iwad_path(name: &str) -> Option<String> {
 }
 
 /// `atoi`.
-fn atoi(t: &[u8]) -> i32 {
+pub(crate) fn atoi(t: &[u8]) -> i32 {
     let mut i = 0;
     while i < t.len() && matches!(t[i], b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r') {
         i += 1;
@@ -68,6 +72,8 @@ fn wad_mode(case: &str, out: &str) -> ExitCode {
         Err(e) => return die(&format!("cannot open case {case}: {e}")),
     };
     let mut wads = doom::w_wad::Wads::new();
+    let mut zone = doom::z_zone::Zone::default();
+    zone.z_init();
     let mut o: Vec<u8> = Vec::new();
     for line in text.split(|&c| c == b'\n') {
         let mut line = line;
@@ -84,7 +90,7 @@ fn wad_mode(case: &str, out: &str) -> ExitCode {
                 let Some(name) = toks.next() else { return die("iwad needs a name") };
                 let name = String::from_utf8_lossy(name);
                 let Some(path) = iwad_path(&name) else { return die("bad iwad name") };
-                if let Err(e) = wads.add_file(&path) {
+                if let Err(e) = wads.add_file(&mut zone, &path) {
                     return die(&format!("cannot load {name}: {e}"));
                 }
                 let _ = writeln!(o, "N {}", wads.num_lumps());
@@ -93,7 +99,7 @@ fn wad_mode(case: &str, out: &str) -> ExitCode {
                 let Some(arg) = toks.next() else { return die("lump/index needs an argument") };
                 let num;
                 if tok == b"lump" {
-                    num = wads.check_num_for_name(arg);
+                    num = wads.check_num_for_name(&zone, arg);
                     o.extend_from_slice(b"L ");
                     o.extend(arg.iter().take_while(|&&c| c != 0));
                     let _ = write!(o, " {num}");
@@ -132,7 +138,7 @@ fn wad_mode(case: &str, out: &str) -> ExitCode {
 
 /// `strtoll(t, NULL, 0)`: optional sign, `0x` hex, leading-0 octal, else decimal;
 /// stops at the first bad character and clamps on overflow.
-fn strtoll(t: &str) -> i64 {
+pub(crate) fn strtoll(t: &str) -> i64 {
     let b = t.trim_start_matches([' ', '\t', '\n', '\x0b', '\x0c', '\r']).as_bytes();
     let (neg, mut i) = match b.first() {
         Some(b'-') => (true, 1),
