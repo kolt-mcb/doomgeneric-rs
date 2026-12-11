@@ -342,11 +342,13 @@ impl MainLoop {
         self.rec_p += 1;
         self.demobuffer[self.rec_p] = g.world.deathmatch as u8;
         self.rec_p += 1;
-        self.demobuffer[self.rec_p] = g.opts.respawnparm as u8;
+        // C stores these globals as the M_CheckParm argv index (0 when the
+        // flag is absent) and writes that raw value here -- not 0/1.
+        self.demobuffer[self.rec_p] = g.opts.respawn_idx as u8;
         self.rec_p += 1;
-        self.demobuffer[self.rec_p] = g.world.fastparm as u8;
+        self.demobuffer[self.rec_p] = g.opts.fast_idx as u8;
         self.rec_p += 1;
-        self.demobuffer[self.rec_p] = g.world.nomonsters as u8;
+        self.demobuffer[self.rec_p] = g.opts.nomonsters_idx as u8;
         self.rec_p += 1;
         self.demobuffer[self.rec_p] = g.world.consoleplayer as u8;
         self.rec_p += 1;

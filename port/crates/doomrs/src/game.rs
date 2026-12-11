@@ -43,6 +43,14 @@ pub struct Options {
     pub nomonsters: bool,
     pub respawnparm: bool,
     pub fastparm: bool,
+    /// `M_CheckParm` returns the argv index of a parameter (0 when absent),
+    /// and C's `nomonsters`/`respawnparm`/`fastparm` globals hold that raw
+    /// index. G_BeginRecording writes the value straight into the demo
+    /// header, so these keep the parse-time indices for that one purpose;
+    /// the bools above are what the game logic and demo playback use.
+    pub nomonsters_idx: usize,
+    pub respawn_idx: usize,
+    pub fast_idx: usize,
 }
 
 /// `M_CheckParmWithArgs`: index of `name` (case-insensitive) when it is
@@ -82,14 +90,20 @@ fn first_char(s: &[u8]) -> i32 {
 impl Options {
     /// The options of `argv` (`argv[0]` is the program name).
     pub fn parse(args: &[Vec<u8>], gamemode: GameMode) -> Options {
+        let nomo = check_parm(args, "-nomonsters", 0);
+        let resp = check_parm(args, "-respawn", 0);
+        let fast = check_parm(args, "-fast", 0);
         let mut o = Options {
             startskill: 2, // sk_medium
             startepisode: 1,
             startmap: 1,
             autostart: false,
-            nomonsters: check_parm(args, "-nomonsters", 0).is_some(),
-            respawnparm: check_parm(args, "-respawn", 0).is_some(),
-            fastparm: check_parm(args, "-fast", 0).is_some(),
+            nomonsters: nomo.is_some(),
+            respawnparm: resp.is_some(),
+            fastparm: fast.is_some(),
+            nomonsters_idx: nomo.unwrap_or(0),
+            respawn_idx: resp.unwrap_or(0),
+            fast_idx: fast.unwrap_or(0),
         };
         if let Some(p) = check_parm(args, "-skill", 1) {
             o.startskill = first_char(&args[p + 1]) - i32::from(b'1');
