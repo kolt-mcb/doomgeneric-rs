@@ -762,6 +762,31 @@ impl MainLoop {
         Ok(())
     }
 
+    /// `G_SaveGame` (g_game.c): queue a save of slot `slot`. The save
+    /// itself happens on a later tic, through the BTS_SAVEGAME ticcmd
+    /// button; both the save menu and the harness's `save` action go
+    /// through here. `description` is `M_StringCopy`'d into the 32-byte
+    /// `savedescription` (so at most 31 characters).
+    pub fn g_save_game(&mut self, slot: i32, description: &[u8]) {
+        let mut d = description.to_vec();
+        d.truncate(31);
+        self.savedescription = d;
+        self.input.sendsave = true;
+        self.input.savegameslot = slot;
+    }
+
+    /// `G_LoadGame` (g_game.c): load the save file `name` on a later tic.
+    /// A missing file is a silent no-op (G_DoLoadGame's fopen check).
+    pub fn g_load_game(&mut self, g: &mut Game, name: &str) {
+        self.savename = name.to_string();
+        g.world.gameaction = GA_LOADGAME;
+    }
+
+    /// `P_SaveGameFile` (p_saveg.c): the file of save slot `slot`.
+    pub fn p_save_game_file(slot: i32) -> String {
+        menu::save_game_file(slot as usize)
+    }
+
     /// `G_DoLoadLevel`.
     fn do_load_level(&mut self, g: &mut Game) -> Result<(), WadError> {
         if self.wipegamestate == GS_LEVEL {

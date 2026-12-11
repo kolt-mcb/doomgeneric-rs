@@ -119,9 +119,9 @@ fn parse_case(path: &str) -> Case {
                 }
                 if tok == b"save" {
                     let desc = rest_of_line(&mut t).unwrap_or_default();
-                    // M_StringCopy into desc[SAVESTRINGSIZE+1].
+                    // The harness's M_StringCopy into desc[SAVESTRINGSIZE+1].
                     let mut desc = desc;
-                    desc.truncate(63);
+                    desc.truncate(doomrs::saveg::SAVESTRINGSIZE);
                     c.actions.push(Action::Save { frame, slot, desc });
                 } else {
                     c.actions.push(Action::Load { frame, slot });
@@ -552,17 +552,14 @@ fn run_actions(runner: &mut Runner, g: &mut Game, ml: &mut MainLoop, actions: &[
                     g.world.exit_level();
                 }
             }
-            // G_SaveGame / G_LoadGame come with the save increment.
-            a => {
-                let slot = match a {
-                    Action::Save { slot, desc, .. } => {
-                        eprintln!("doom-headless: save action {:?} (slot {slot}) is not implemented yet", desc);
-                        *slot
-                    }
-                    Action::Load { slot, .. } => *slot,
-                    _ => 0,
-                };
-                eprintln!("doom-headless: save/load action (slot {slot}) is not implemented yet");
+            Action::Save { slot, desc, .. } => {
+                // G_SaveGame(slot, description)
+                ml.g_save_game(*slot, desc);
+            }
+            Action::Load { slot, .. } => {
+                // G_LoadGame(P_SaveGameFile(slot))
+                let name = MainLoop::p_save_game_file(*slot);
+                ml.g_load_game(g, &name);
             }
         }
     }

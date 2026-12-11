@@ -38,10 +38,15 @@ const TC_ENDSPECIALS: u8 = 7;
 /// A non-null stand-in for a pointer the original writes.
 const PTR: i32 = 1;
 
+/// A pointer field: the harness's `wrap_p_saveg.c` redefines `intptr_t` as
+/// `_Bool`, so the reference writes 1 for any non-null pointer and 0 for
+/// null -- never the address or an index. (The loader only tests these for
+/// null or overwrites them, so the value is never read back.)
 fn ptr(p: Option<usize>) -> i32 {
-    match p {
-        Some(i) => i as i32 + 1,
-        None => 0,
+    if p.is_some() {
+        PTR
+    } else {
+        0
     }
 }
 
