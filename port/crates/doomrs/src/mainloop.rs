@@ -879,6 +879,15 @@ impl MainLoop {
     fn do_save_game(&mut self, g: &mut Game) -> Result<(), WadError> {
         let bytes = crate::saveg::write(&g.world, &self.savedescription);
         if bytes.len() > crate::saveg::SAVEGAMESIZE {
+            // G_DoSaveGame writes to temp.dsg and I_Errors before the
+            // rename, so temp.dsg is left behind. It holds whatever stdio
+            // had flushed by then: the complete BUFSIZ blocks of the save
+            // data, with the trailing partial block still in the buffer.
+            // BUFSIZ is the file system's st_blksize (4096 in the test
+            // image), which is why the leftover size is a multiple of it.
+            let _ = std::fs::create_dir_all(".savegame");
+            let flushed = (bytes.len() / 4096) * 4096;
+            let _ = std::fs::write(".savegame/temp.dsg", &bytes[..flushed]);
             return Err(WadError("Savegame buffer overrun".into()));
         }
         let _ = std::fs::create_dir_all(".savegame");
