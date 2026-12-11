@@ -4,3 +4,4 @@
 # skips a test that passed before.
 wad
 math
+save
