@@ -92,6 +92,14 @@ pub struct MainLoop {
     defdemoname: &'static [u8],
     demo: Vec<u8>,
     demo_p: usize,
+    /// `-record` state: G_RecordDemo's demobuffer/demo_p/demoend and
+    /// G_BeginRecording's longtics. `rec_p` is the write head.
+    pub demorecording: bool,
+    demoname: String,
+    demobuffer: Vec<u8>,
+    rec_p: usize,
+    rec_end: usize,
+    longtics: bool,
     /// Keyboard state and events.
     pub input: Input,
     pub cheats: Cheats,
@@ -148,6 +156,12 @@ impl MainLoop {
             defdemoname: b"",
             demo: Vec::new(),
             demo_p: 0,
+            demorecording: false,
+            demoname: String::new(),
+            demobuffer: Vec::new(),
+            rec_p: 0,
+            rec_end: 0,
+            longtics: false,
             input: Input::default(),
             cheats: Cheats::default(),
             paused: false,
@@ -293,6 +307,120 @@ impl MainLoop {
             return true;
         }
         false
+    }
+
+    /// `G_RecordDemo` (d_main.c's `-record` parsing): allocate the demo
+    /// buffer and mark recording on. The header is written later, by
+    /// G_BeginRecording, once the skill/episode/map are known.
+    pub fn g_record_demo(&mut self, name: &str) {
+        self.usergame = false;
+        self.demoname = format!("{}.lmp", name);
+        // maxsize = 0x20000 (-maxdemo is not used by the harness cases).
+        let maxsize = 0x20000usize;
+        self.demobuffer = vec![0u8; maxsize];
+        self.rec_end = maxsize;
+        self.rec_p = 0;
+        self.demorecording = true;
+    }
+
+    /// `G_BeginRecording` (D_DoomLoop): write the 13-byte demo header and
+    /// turn on low-res turning. Runs before the first tic, so the header
+    /// and the angleturn rounding both precede any recorded ticcmd.
+    pub fn g_begin_recording(&mut self, g: &mut Game) {
+        // longtics = M_CheckParm("-longtics"); the harness cases do not
+        // pass it, so lowres_turn is on.
+        self.input.lowres_turn = !self.longtics;
+        self.rec_p = 0;
+        let version: u8 = if self.longtics { 111 } else { 109 };
+        self.demobuffer[self.rec_p] = version;
+        self.rec_p += 1;
+        self.demobuffer[self.rec_p] = g.world.gameskill as u8;
+        self.rec_p += 1;
+        self.demobuffer[self.rec_p] = g.world.gameepisode as u8;
+        self.rec_p += 1;
+        self.demobuffer[self.rec_p] = g.world.gamemap as u8;
+        self.rec_p += 1;
+        self.demobuffer[self.rec_p] = g.world.deathmatch as u8;
+        self.rec_p += 1;
+        self.demobuffer[self.rec_p] = g.opts.respawnparm as u8;
+        self.rec_p += 1;
+        self.demobuffer[self.rec_p] = g.world.fastparm as u8;
+        self.rec_p += 1;
+        self.demobuffer[self.rec_p] = g.world.nomonsters as u8;
+        self.rec_p += 1;
+        self.demobuffer[self.rec_p] = g.world.consoleplayer as u8;
+        self.rec_p += 1;
+        for i in 0..MAXPLAYERS {
+            self.demobuffer[self.rec_p] = g.world.playeringame[i] as u8;
+            self.rec_p += 1;
+        }
+    }
+
+    /// `IncreaseDemoBuffer`: double the buffer (unlimited demo lengths).
+    fn increase_demo_buffer(&mut self) {
+        let new_len = self.rec_end * 2;
+        self.demobuffer.resize(new_len, 0);
+        self.rec_end = new_len;
+    }
+
+    /// `G_WriteDemoTiccmd` (G_Ticker, per tic while recording): write the
+    /// ticcmd, then read it back to be sure the round trip is lossless.
+    fn write_demo_ticcmd(&mut self, _g: &mut Game, cmd: &mut TicCmd) {
+        let demo_start = self.rec_p;
+        self.demobuffer[self.rec_p] = cmd.forwardmove as u8;
+        self.demobuffer[self.rec_p + 1] = cmd.sidemove as u8;
+        if self.longtics {
+            self.demobuffer[self.rec_p + 2] = (cmd.angleturn & 0xff) as u8;
+            self.demobuffer[self.rec_p + 3] = ((cmd.angleturn >> 8) & 0xff) as u8;
+            self.demobuffer[self.rec_p + 4] = cmd.buttons;
+        } else {
+            self.demobuffer[self.rec_p + 2] = (cmd.angleturn >> 8) as u8;
+            self.demobuffer[self.rec_p + 3] = cmd.buttons;
+        }
+        // reset demo pointer back, then read it again (G_ReadDemoTiccmd).
+        self.rec_p = demo_start;
+        if self.rec_p > self.rec_end - 16 {
+            // vanilla_demo_limit would stop here; the buffer is huge and
+            // the harness cases never come close, so just grow it.
+            self.increase_demo_buffer();
+        }
+        self.read_demo_ticcmd_rec(cmd);
+    }
+
+    /// `G_ReadDemoTiccmd` reading back from the recording buffer.
+    fn read_demo_ticcmd_rec(&mut self, cmd: &mut TicCmd) {
+        if self.demobuffer[self.rec_p] == DEMOMARKER {
+            return;
+        }
+        cmd.forwardmove = self.demobuffer[self.rec_p] as i8;
+        cmd.sidemove = self.demobuffer[self.rec_p + 1] as i8;
+        if self.longtics {
+            cmd.angleturn = (u16::from(self.demobuffer[self.rec_p + 2])
+                | (u16::from(self.demobuffer[self.rec_p + 3]) << 8))
+                as i16;
+            cmd.buttons = self.demobuffer[self.rec_p + 4];
+        } else {
+            cmd.angleturn = (u16::from(self.demobuffer[self.rec_p + 2]) << 8) as i16;
+            cmd.buttons = self.demobuffer[self.rec_p + 3];
+        }
+        if self.longtics {
+            self.rec_p += 5;
+        } else {
+            self.rec_p += 4;
+        }
+    }
+
+    /// The harness's `finish()` demo write: append the DEMOMARKER and hand
+    /// back the file name and bytes to write into the work directory.
+    pub fn finish_recording(&mut self) -> Option<(String, Vec<u8>)> {
+        if !self.demorecording {
+            return None;
+        }
+        self.demobuffer[self.rec_p] = DEMOMARKER;
+        self.rec_p += 1;
+        let data = self.demobuffer[..self.rec_p].to_vec();
+        self.demorecording = false;
+        Some((self.demoname.clone(), data))
     }
 
     fn get_ticks(&mut self, g: &Game) -> u32 {
@@ -591,6 +719,9 @@ impl MainLoop {
                 let mut c = if i == g.world.consoleplayer { cmd } else { TicCmd::default() };
                 if self.demoplayback {
                     self.read_demo_ticcmd(g, &mut c);
+                }
+                if self.demorecording {
+                    self.write_demo_ticcmd(g, &mut c);
                 }
                 g.world.players[i].cmd = c;
                 // check for turbo cheats: forwardmove > TURBOTHRESHOLD

@@ -471,6 +471,14 @@ pub fn run_mode(case_path: &str, out_path: &str, workdir: &str) -> ExitCode {
         Err(e) => die(&format!("cannot start: {}", e.0)),
     }
 
+    // D_DoomMain's `-record` parsing (before G_InitNew): G_RecordDemo.
+    for (i, a) in argv.iter().enumerate() {
+        if a == b"-record" && i + 1 < argv.len() {
+            ml.g_record_demo(&String::from_utf8_lossy(&argv[i + 1]));
+            break;
+        }
+    }
+
     // D_DoomMain's tail: G_InitNew or D_StartTitle, then D_DoomLoop,
     // which sets the window title and runs the first doomgeneric_Tick.
     let started = if g.opts.autostart {
@@ -491,6 +499,12 @@ pub fn run_mode(case_path: &str, out_path: &str, workdir: &str) -> ExitCode {
     // I_SetWindowTitle(gamedescription), from D_DoomLoop.
     let title = game_title(&g.wad, g.world.gamemode);
     let _ = writeln!(runner.out, "T {} {}", runner.frame, title);
+
+    // D_DoomLoop's G_BeginRecording: the demo header and lowres_turn come
+    // before the first tic (ml.start runs it).
+    if ml.demorecording {
+        ml.g_begin_recording(&mut g);
+    }
 
     if let Err(e) = ml.start(&mut g, &mut runner) {
         runner.flush_sound(&mut g);
@@ -528,8 +542,11 @@ pub fn run_mode(case_path: &str, out_path: &str, workdir: &str) -> ExitCode {
         }
     }
 
-    // finish(): a recorded demo would be written here (-record comes with
-    // the save increment); then the E line and the files of WORKDIR.
+    // finish(): the harness writes a recorded demo here (DEMOMARKER +
+    // buffer), before the E line and the files of WORKDIR.
+    if let Some((name, data)) = ml.finish_recording() {
+        let _ = std::fs::write(workdir.join(&name), &data);
+    }
     let _ = writeln!(runner.out, "E {}", runner.frame);
     list_files(&mut runner.out, &workdir, "");
     let _ = runner.out.flush();

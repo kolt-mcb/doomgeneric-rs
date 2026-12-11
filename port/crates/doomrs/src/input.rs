@@ -68,6 +68,13 @@ pub struct Input {
     /// `sendsave` and `savegameslot`.
     pub sendsave: bool,
     pub savegameslot: i32,
+    /// `lowres_turn` (g_game.c): set by G_BeginRecording, so only under
+    /// `-record` (without `-longtics`). Rounds angleturn to a multiple of
+    /// 256 so demos can store it in a single byte.
+    pub lowres_turn: bool,
+    /// G_BuildTiccmd's `static signed short carry`: the rounding error
+    /// carried into the next tic so small turns accumulate.
+    turn_carry: i16,
 }
 
 impl Default for Input {
@@ -82,6 +89,8 @@ impl Default for Input {
             sendpause: false,
             sendsave: false,
             savegameslot: 0,
+            lowres_turn: false,
+            turn_carry: 0,
         }
     }
 }
@@ -226,6 +235,16 @@ impl Input {
             self.sendsave = false;
             cmd.buttons = BT_SPECIAL | BTS_SAVEGAME | ((self.savegameslot as u8) << BTS_SAVESHIFT);
         }
+
+        // low-res turning (G_BuildTiccmd's tail): round angleturn to the
+        // nearest 256 boundary and carry the error to the next tic.
+        if self.lowres_turn {
+            let desired = cmd.angleturn.wrapping_add(self.turn_carry);
+            let rounded = (desired as i32 + 128) & 0xff00;
+            cmd.angleturn = rounded as i16;
+            self.turn_carry = desired.wrapping_sub(cmd.angleturn);
+        }
+
         cmd
     }
 }
