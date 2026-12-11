@@ -214,7 +214,36 @@ impl Cheats {
         }
         // 'clev' change-level cheat
         if !g.world.netgame && self.clev.check(key) {
-            g.world.missing("idclev (G_DeferedInitNew)");
+            let buf = self.clev.param();
+            let digit = |b: u8| i32::from(b as i8) - i32::from(b'0');
+            let mut epsd;
+            let map;
+            if g.world.gamemode == GameMode::Commercial {
+                epsd = 1;
+                map = digit(buf[0]) * 10 + digit(buf[1]);
+            } else {
+                epsd = digit(buf[0]);
+                map = digit(buf[1]);
+            }
+            // Chex.exe always warps to episode 1.
+            if g.world.gameversion == GameVersion::Chex {
+                epsd = 1;
+            }
+            // Catch invalid maps, then the gamemode's range.
+            let ok = epsd >= 1
+                && map >= 1
+                && match g.world.gamemode {
+                    GameMode::Retail => epsd <= 4 && map <= 9,
+                    GameMode::Registered => epsd <= 3 && map <= 9,
+                    GameMode::Shareware => epsd <= 1 && map <= 9,
+                    GameMode::Commercial => epsd <= 1 && map <= 40,
+                    GameMode::Indetermined => false,
+                };
+            if ok {
+                msg(g, "Changing Level...");
+                // G_DeferedInitNew(gameskill, epsd, map)
+                g.world.clev_request = Some((g.world.gameskill, epsd, map));
+            }
         }
         Ok(false)
     }

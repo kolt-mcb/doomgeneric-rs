@@ -153,6 +153,26 @@ impl Runner {
     /// 320x200 palette indices scaled x2 to 640x400 pixels of
     /// `0x00RRGGBB`, each hashed as 4 little-endian bytes.
     fn draw_frame(&mut self, screen: &[u8], pal: &[[u8; 3]; 256]) {
+        // Debugging aid, not part of the trace: DOOMREF_DUMP_DIR=dir
+        // writes every frame as dir/<frame>-<index>.ppm, like doomref.
+        if let Ok(dir) = std::env::var("DOOMREF_DUMP_DIR") {
+            if !dir.is_empty() {
+                let mut ppm = format!("P6\n{} {}\n255\n", SCREENW * 2, SCREENH * 2).into_bytes();
+                for y in 0..SCREENH {
+                    for _ in 0..2 {
+                        for x in 0..SCREENW {
+                            let c = pal[screen[y * SCREENW + x] as usize];
+                            ppm.extend_from_slice(&c);
+                            ppm.extend_from_slice(&c);
+                        }
+                    }
+                }
+                let _ = std::fs::write(
+                    format!("{dir}/{:06}-{}.ppm", self.frame, self.draw_index),
+                    &ppm,
+                );
+            }
+        }
         let mut h = crate::FNV_OFFSET;
         let put = |h: &mut u64, pix: u32| {
             let b = pix.to_le_bytes();
@@ -497,8 +517,13 @@ pub fn run_mode(case_path: &str, out_path: &str, workdir: &str) -> ExitCode {
         runner.flush_sound(&mut g);
         let h = state_hash(&g, &ml);
         let _ = writeln!(runner.out, "S {} {:016x}", runner.frame, h);
-        // I_Quit / I_Error end the run where it stands.
+        // I_Quit / I_Error end the run where it stands (the message goes
+        // to stderr, as in the original; finish() still writes E and G).
         if g.world.quit || g.world.unimplemented.is_some() {
+            eprintln!(
+                "doom-headless: engine stopped: {}",
+                g.world.unimplemented.clone().unwrap_or_else(|| "I_Quit".to_string())
+            );
             break;
         }
     }

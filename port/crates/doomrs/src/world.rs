@@ -481,6 +481,9 @@ pub struct World {
     /// to stop the automap.
     pub automapactive: bool,
     pub am_stop: bool,
+    /// A `G_DeferedInitNew` the status bar's `idclev` cheat requested
+    /// (skill, episode, map); the main loop picks it up.
+    pub clev_request: Option<(i32, i32, i32)>,
 }
 
 impl World {
@@ -535,6 +538,7 @@ impl World {
             st_start: None,
             automapactive: false,
             am_stop: false,
+            clev_request: None,
         }
     }
 

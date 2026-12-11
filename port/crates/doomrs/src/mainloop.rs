@@ -415,6 +415,10 @@ impl MainLoop {
             if self.cheats.responder(g, ev)? {
                 return Ok(true); // status window ate it
             }
+            if let Some((skill, epsd, map)) = g.world.clev_request.take() {
+                // The idclev cheat's G_DeferedInitNew.
+                self.defered_init_new(g, skill, epsd, map);
+            }
             if self.am_responder(g, ev)? {
                 return Ok(true); // automap ate it
             }
