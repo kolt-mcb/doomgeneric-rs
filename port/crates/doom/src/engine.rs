@@ -6,7 +6,18 @@
 //! arithmetic is `-fwrapv`, so every operation that can overflow uses the
 //! `wrapping_*` methods.
 
+use crate::d_iwad::Iwad;
+use crate::d_loop::TicLoop;
+use crate::g_game::Game;
+use crate::hu_stuff::HeadsUp;
 use crate::i_system::ExitFunc;
+use crate::m_argv::Argv;
+use crate::m_config::Misc;
+use crate::m_menu::Menu;
+use crate::p_setup::Setup;
+use crate::r_data::Render;
+use crate::s_sound::Sound;
+use crate::st_stuff::StatusBar;
 use crate::Platform;
 use crate::m_random::Random;
 use crate::w_wad::Wads;
@@ -122,6 +133,21 @@ pub struct Engine {
     /// `prndindex` / `rndindex` (m_random.c).
     pub prndindex: i32,
     pub rndindex: i32,
+
+    // ---- one sub-struct per remaining C module ----
+    pub m_argv: Argv,
+    pub m_config: Misc,
+    pub d_iwad: Iwad,
+    pub s_sound: Sound,
+    pub m_menu: Menu,
+    pub r_data: Render,
+    pub p_setup: Setup,
+    pub st_stuff: StatusBar,
+    pub hu_stuff: HeadsUp,
+    /// `d_loop.c`.
+    pub dloop: TicLoop,
+    /// `g_game.c`.
+    pub game: Game,
 }
 
 /// A `color` (i_video.c).
@@ -202,6 +228,17 @@ impl Engine {
             automapactive: false,
             prndindex: 0,
             rndindex: 0,
+            m_argv: Default::default(),
+            m_config: Default::default(),
+            d_iwad: Default::default(),
+            s_sound: Default::default(),
+            m_menu: Default::default(),
+            r_data: Default::default(),
+            p_setup: Default::default(),
+            st_stuff: Default::default(),
+            hu_stuff: Default::default(),
+            dloop: Default::default(),
+            game: Default::default(),
         }
     }
 

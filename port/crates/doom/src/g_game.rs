@@ -16,3 +16,8 @@ pub fn g_load_game(_eng: &mut Engine, _slot: i32) {
 pub fn g_exit_level(_eng: &mut Engine) {
     unimplemented!("G_ExitLevel")
 }
+
+/// The `g_game.c` globals.
+#[derive(Default, Clone)]
+pub struct Game {
+}

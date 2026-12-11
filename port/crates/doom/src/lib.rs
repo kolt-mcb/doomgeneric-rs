@@ -7,6 +7,15 @@
 #![forbid(unsafe_code)]
 
 pub mod d_event;
+pub mod m_argv;
+pub mod m_config;
+pub mod d_iwad;
+pub mod s_sound;
+pub mod m_menu;
+pub mod r_data;
+pub mod p_setup;
+pub mod st_stuff;
+pub mod hu_stuff;
 pub mod d_loop;
 pub mod d_main;
 pub mod doomkeys;

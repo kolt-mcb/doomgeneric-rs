@@ -12,3 +12,8 @@ pub const BACKUPTICS: usize = 128;
 /// `D_RegisterLoopCallbacks`: the single-player loop uses the doomgeneric
 /// functions directly, so there is nothing to register.
 pub fn d_register_loop_callbacks(_eng: &mut Engine) {}
+
+/// The `d_loop.c` globals.
+#[derive(Default, Clone)]
+pub struct TicLoop {
+}
