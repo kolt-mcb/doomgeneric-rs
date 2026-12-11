@@ -508,6 +508,11 @@ pub fn run_mode(case_path: &str, out_path: &str, workdir: &str) -> ExitCode {
 
     if let Err(e) = ml.start(&mut g, &mut runner) {
         runner.flush_sound(&mut g);
+        // I_Error leaves through the atexit chain, where G_CheckDemoStatus
+        // writes a recorded demo before the harness lists the files.
+        if let Some((name, data)) = ml.finish_recording() {
+            let _ = std::fs::write(workdir.join(&name), &data);
+        }
         let _ = writeln!(runner.out, "E {}", runner.frame);
         list_files(&mut runner.out, &workdir, "");
         let _ = runner.out.flush();
@@ -523,6 +528,9 @@ pub fn run_mode(case_path: &str, out_path: &str, workdir: &str) -> ExitCode {
         run_actions(&mut runner, &mut g, &mut ml, &c.actions);
         if let Err(e) = ml.tick(&mut g, &mut runner) {
             runner.flush_sound(&mut g);
+            if let Some((name, data)) = ml.finish_recording() {
+                let _ = std::fs::write(workdir.join(&name), &data);
+            }
             let _ = writeln!(runner.out, "E {}", runner.frame);
             list_files(&mut runner.out, &workdir, "");
             let _ = runner.out.flush();
