@@ -224,9 +224,17 @@ impl Video {
     /// `R_RenderPlayerView` for the console player, with the texture and
     /// flat animations `P_UpdateSpecials` last set.
     pub fn render_view(&mut self, g: &mut Game) -> Result<(), WadError> {
-        update_anims(&self.anims, &mut g.rd, g.world.leveltime - 1);
         let cp = g.world.consoleplayer;
         self.r.render_player_view(&mut g.world, &mut g.rd, &mut g.wad, g.skytexture, g.skyflatnum, cp)
+    }
+
+    /// The animation half of `P_UpdateSpecials` (p_spec.c), at the
+    /// `leveltime` the tic that just ran used. The reference only reaches
+    /// it through `P_Ticker`, so the translations stay frozen while the
+    /// game is paused and a load that moves `leveltime` does not re-derive
+    /// them until the next tic.
+    pub fn update_view_anims(&mut self, g: &mut Game) {
+        update_anims(&self.anims, &mut g.rd, g.world.leveltime - 1);
     }
 }
 

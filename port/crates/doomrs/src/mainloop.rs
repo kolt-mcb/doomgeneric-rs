@@ -758,6 +758,11 @@ impl MainLoop {
             let menu_pause = self.menu.active && !self.demoplayback && g.world.players[cp].viewz != 1;
             if !self.paused && !menu_pause {
                 g.world.ticker();
+                // P_UpdateSpecials' animation half, which the reference
+                // only runs from P_Ticker.
+                if let Some(v) = self.video.as_deref_mut() {
+                    v.update_view_anims(g);
+                }
             }
             // P_KillMobj's AM_Stop: don't die in auto map
             if g.world.am_stop {
