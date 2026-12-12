@@ -3,6 +3,18 @@
 /// `MAXEVENTS`.
 pub const MAXEVENTS: usize = 64;
 
+pub const BT_ATTACK: u8 = 1;
+pub const BT_USE: u8 = 2;
+pub const BT_SPECIAL: u8 = 128;
+pub const BT_SPECIALMASK: u8 = 3;
+pub const BT_CHANGE: u8 = 4;
+pub const BT_WEAPONMASK: u8 = 8 + 16 + 32;
+pub const BT_WEAPONSHIFT: u32 = 3;
+pub const BTS_PAUSE: u8 = 1;
+pub const BTS_SAVEGAME: u8 = 2;
+pub const BTS_SAVEMASK: u8 = 4 + 8 + 16;
+pub const BTS_SAVESHIFT: u32 = 2;
+
 /// `evtype_t`.
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 pub enum EvType {

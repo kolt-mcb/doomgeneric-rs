@@ -9,10 +9,12 @@
 //! variant instead of holding a pointer, so [`Location::get`] and
 //! [`Location::set`] stand in for C's `* (int *) def->location`.
 //!
-//! `default_t.type == DEFAULT_STRING` and `DEFAULT_FLOAT` have no
-//! [`Location`] variant and no storage in [`Misc`]: nothing in this tree
-//! binds a string or float configuration variable, so those two arms of
-//! `SetVariable` and the matching reads are the `todo!()`s this port leaves.
+//! [`Location`] does cover the `DEFAULT_STRING` and `DEFAULT_FLOAT` variables
+//! this tree binds — `chatmacro0..9`, `snd_musiccmd` and
+//! `libsamplerate_scale` — but their values are only ever written to the
+//! defaults: the internal `set_variable` leaves those locations as no-ops and
+//! the string and float getters are `todo!()`, so a configuration file that
+//! overrides them is ignored. Nothing on the title path reads them back.
 //!
 //! The three `#if ORIGCODE` bodies (`SaveDefaultCollection`,
 //! `LoadDefaultCollection` and the `M_GetSaveGameDir` top-directory branch)
@@ -36,6 +38,9 @@ use crate::z_zone::PU_STATIC;
 pub const DIR_SEPARATOR: char = '/';
 /// `DIR_SEPARATOR_S` (doomtype.h).
 pub const DIR_SEPARATOR_S: &str = "/";
+
+/// `NUM_VIRTUAL_BUTTONS` (i_joystick.h:25).
+pub const NUM_VIRTUAL_BUTTONS: usize = 10;
 
 /// `default_type_t`.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -195,6 +200,45 @@ pub enum Location {
     Joybnextweapon,
     Joybmenu,
     DclickUse,
+    MouseSensitivity,
+    SfxVolume,
+    MusicVolume,
+    ShowMessages,
+    Screenblocks,
+    Screensize,
+    Detaillevel,
+    SndChannels,
+    SndMusicdevice,
+    SndSfxdevice,
+    ShowEndoom,
+    VanillaSavegameLimit,
+    VanillaDemoLimit,
+    /// `&snd_musiccmd` (i_sound.c): a `char *`, which the integer accessors
+    /// below cannot represent.
+    SndMusiccmd,
+    /// `&libsamplerate_scale` (i_sdlsound.c): a `float`, which the integer
+    /// accessors below cannot represent.
+    LibsamplerateScale,
+    SndSbport,
+    SndSbirq,
+    SndSbdma,
+    SndMport,
+    SndMaxslicetimeMs,
+    SndSamplerate,
+    SndCachesize,
+    UseLibsamplerate,
+    UseJoystick,
+    JoystickIndex,
+    JoystickXAxis,
+    JoystickYAxis,
+    JoystickStrafeAxis,
+    JoystickXInvert,
+    JoystickYInvert,
+    JoystickStrafeInvert,
+    JoystickPhysicalButton(usize),
+    /// `&chat_macros[i]` (hu_stuff.c): a `char *`, which the integer
+    /// accessors below cannot represent.
+    ChatMacro(usize),
 }
 
 impl Location {
@@ -310,6 +354,40 @@ impl Location {
             Location::Joybnextweapon => misc.joyb_nextweapon,
             Location::Joybmenu => misc.joyb_menu,
             Location::DclickUse => misc.dclick_use,
+            Location::MouseSensitivity => misc.mouse_sensitivity,
+            Location::SfxVolume => misc.sfx_volume,
+            Location::MusicVolume => misc.music_volume,
+            Location::ShowMessages => misc.show_messages,
+            Location::Screenblocks => misc.screenblocks,
+            Location::Screensize => misc.screensize,
+            Location::Detaillevel => misc.detail_level,
+            Location::SndChannels => misc.snd_channels,
+            Location::SndMusicdevice => misc.snd_musicdevice,
+            Location::SndSfxdevice => misc.snd_sfxdevice,
+            Location::ShowEndoom => misc.show_endoom,
+            Location::VanillaSavegameLimit => misc.vanilla_savegame_limit,
+            Location::VanillaDemoLimit => misc.vanilla_demo_limit,
+            Location::SndSbport => misc.snd_sbport,
+            Location::SndSbirq => misc.snd_sbirq,
+            Location::SndSbdma => misc.snd_sbdma,
+            Location::SndMport => misc.snd_mport,
+            Location::SndMaxslicetimeMs => misc.snd_maxslicetime_ms,
+            Location::SndSamplerate => misc.snd_samplerate,
+            Location::SndCachesize => misc.snd_cachesize,
+            Location::UseLibsamplerate => misc.use_libsamplerate,
+            Location::UseJoystick => misc.use_joystick,
+            Location::JoystickIndex => misc.joystick_index,
+            Location::JoystickXAxis => misc.joystick_x_axis,
+            Location::JoystickYAxis => misc.joystick_y_axis,
+            Location::JoystickStrafeAxis => misc.joystick_strafe_axis,
+            Location::JoystickXInvert => misc.joystick_x_invert,
+            Location::JoystickYInvert => misc.joystick_y_invert,
+            Location::JoystickStrafeInvert => misc.joystick_strafe_invert,
+            Location::JoystickPhysicalButton(index) => misc.joystick_physical_buttons[index],
+            // `snd_musiccmd` is a `char *`, `libsamplerate_scale` a `float`
+            // and a chat macro a `char *`; `M_GetIntVariable` only asks for
+            // `DefaultType::Int`, so these arms are never consulted.
+            Location::SndMusiccmd | Location::LibsamplerateScale | Location::ChatMacro(_) => 0,
         }
     }
 
@@ -425,6 +503,42 @@ impl Location {
             Location::Joybnextweapon => misc.joyb_nextweapon = value,
             Location::Joybmenu => misc.joyb_menu = value,
             Location::DclickUse => misc.dclick_use = value,
+            Location::MouseSensitivity => misc.mouse_sensitivity = value,
+            Location::SfxVolume => misc.sfx_volume = value,
+            Location::MusicVolume => misc.music_volume = value,
+            Location::ShowMessages => misc.show_messages = value,
+            Location::Screenblocks => misc.screenblocks = value,
+            Location::Screensize => misc.screensize = value,
+            Location::Detaillevel => misc.detail_level = value,
+            Location::SndChannels => misc.snd_channels = value,
+            Location::SndMusicdevice => misc.snd_musicdevice = value,
+            Location::SndSfxdevice => misc.snd_sfxdevice = value,
+            Location::ShowEndoom => misc.show_endoom = value,
+            Location::VanillaSavegameLimit => misc.vanilla_savegame_limit = value,
+            Location::VanillaDemoLimit => misc.vanilla_demo_limit = value,
+            Location::SndSbport => misc.snd_sbport = value,
+            Location::SndSbirq => misc.snd_sbirq = value,
+            Location::SndSbdma => misc.snd_sbdma = value,
+            Location::SndMport => misc.snd_mport = value,
+            Location::SndMaxslicetimeMs => misc.snd_maxslicetime_ms = value,
+            Location::SndSamplerate => misc.snd_samplerate = value,
+            Location::SndCachesize => misc.snd_cachesize = value,
+            Location::UseLibsamplerate => misc.use_libsamplerate = value,
+            Location::UseJoystick => misc.use_joystick = value,
+            Location::JoystickIndex => misc.joystick_index = value,
+            Location::JoystickXAxis => misc.joystick_x_axis = value,
+            Location::JoystickYAxis => misc.joystick_y_axis = value,
+            Location::JoystickStrafeAxis => misc.joystick_strafe_axis = value,
+            Location::JoystickXInvert => misc.joystick_x_invert = value,
+            Location::JoystickYInvert => misc.joystick_y_invert = value,
+            Location::JoystickStrafeInvert => misc.joystick_strafe_invert = value,
+            Location::JoystickPhysicalButton(index) => misc.joystick_physical_buttons[index] = value,
+            // `M_SetVariable` routes `DefaultType::String` and
+            // `DefaultType::Float` to their own `todo!()` arms before it
+            // reaches here, so these are never taken.
+            Location::SndMusiccmd
+            | Location::LibsamplerateScale
+            | Location::ChatMacro(_) => {}
         }
     }
 }
@@ -917,6 +1031,70 @@ pub struct Misc {
 
     /// `dclick_use` (m_controls.c).
     pub dclick_use: i32,
+
+    /// `mouseSensitivity` (m_menu.c).
+    pub mouse_sensitivity: i32,
+    /// `sfxVolume` (s_sound.c).
+    pub sfx_volume: i32,
+    /// `musicVolume` (s_sound.c).
+    pub music_volume: i32,
+    /// `showMessages` (m_menu.c).
+    pub show_messages: i32,
+    /// `screenblocks` (m_menu.c).
+    pub screenblocks: i32,
+    /// `screenSize` (m_menu.c): a temp, BSS.
+    pub screensize: i32,
+    /// `detailLevel` (m_menu.c).
+    pub detail_level: i32,
+    /// `snd_channels` (s_sound.c).
+    pub snd_channels: i32,
+    /// `snd_musicdevice` (i_sound.c), a `snddevice_t`.
+    pub snd_musicdevice: i32,
+    /// `snd_sfxdevice` (i_sound.c), a `snddevice_t`.
+    pub snd_sfxdevice: i32,
+    /// `snd_sbport` (i_sound.c).
+    pub snd_sbport: i32,
+    /// `snd_sbirq` (i_sound.c).
+    pub snd_sbirq: i32,
+    /// `snd_sbdma` (i_sound.c).
+    pub snd_sbdma: i32,
+    /// `snd_mport` (i_sound.c).
+    pub snd_mport: i32,
+    /// `snd_maxslicetime_ms` (i_sound.c).
+    pub snd_maxslicetime_ms: i32,
+    /// `snd_samplerate` (i_sound.c).
+    pub snd_samplerate: i32,
+    /// `snd_cachesize` (i_sound.c).
+    pub snd_cachesize: i32,
+    /// `use_libsamplerate` (i_sdlsound.c).
+    pub use_libsamplerate: i32,
+    /// `usejoystick` (i_joystick.c), bound as `use_joystick`.
+    pub use_joystick: i32,
+    /// `joystick_index` (i_joystick.c).
+    pub joystick_index: i32,
+    /// `joystick_x_axis` (i_joystick.c).
+    pub joystick_x_axis: i32,
+    /// `joystick_y_axis` (i_joystick.c).
+    pub joystick_y_axis: i32,
+    /// `joystick_strafe_axis` (i_joystick.c).
+    pub joystick_strafe_axis: i32,
+    /// `joystick_x_invert` (i_joystick.c).
+    pub joystick_x_invert: i32,
+    /// `joystick_y_invert` (i_joystick.c).
+    pub joystick_y_invert: i32,
+    /// `joystick_strafe_invert` (i_joystick.c).
+    pub joystick_strafe_invert: i32,
+    /// `joystick_physical_buttons[NUM_VIRTUAL_BUTTONS]` (i_joystick.c).
+    pub joystick_physical_buttons: [i32; NUM_VIRTUAL_BUTTONS],
+    /// `show_endoom` (d_main.c).
+    pub show_endoom: i32,
+    /// `vanilla_savegame_limit` (g_game.c).
+    pub vanilla_savegame_limit: i32,
+    /// `vanilla_demo_limit` (g_game.c).
+    pub vanilla_demo_limit: i32,
+    /// `chat_macros[10]` (hu_stuff.c). C holds `char *`; the port owns the
+    /// text. Nothing on the title screen reads them.
+    pub chat_macros: [String; 10],
 }
 
 impl std::default::Default for Misc {
@@ -1049,6 +1227,50 @@ impl std::default::Default for Misc {
             joyb_menu: -1,
 
             dclick_use: 1,
+
+            mouse_sensitivity: 5,
+            sfx_volume: 8,
+            music_volume: 8,
+            show_messages: 1,
+            screenblocks: 10,
+            screensize: 0,
+            detail_level: 0,
+            snd_channels: 8,
+            snd_musicdevice: crate::s_sound::SNDDEVICE_SB,
+            snd_sfxdevice: crate::s_sound::SNDDEVICE_SB,
+
+            show_endoom: 1,
+            vanilla_savegame_limit: 1,
+            vanilla_demo_limit: 1,
+            snd_sbport: 0,
+            snd_sbirq: 0,
+            snd_sbdma: 0,
+            snd_mport: 0,
+            snd_maxslicetime_ms: 28,
+            snd_samplerate: 44100,
+            snd_cachesize: 64 * 1024 * 1024,
+            use_libsamplerate: 0,
+            use_joystick: 0,
+            joystick_index: -1,
+            joystick_x_axis: 0,
+            joystick_y_axis: 1,
+            joystick_strafe_axis: -1,
+            joystick_x_invert: 0,
+            joystick_y_invert: 0,
+            joystick_strafe_invert: 0,
+            joystick_physical_buttons: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+            chat_macros: [
+                "No".to_string(),
+                "I'm ready to kick butt!".to_string(),
+                "I'm OK.".to_string(),
+                "I'm not looking too good!".to_string(),
+                "Help!".to_string(),
+                "You suck!".to_string(),
+                "Next time, scumbag...".to_string(),
+                "Come here!".to_string(),
+                "I'll take care of it.".to_string(),
+                "Yes".to_string(),
+            ],
         }
     }
 }

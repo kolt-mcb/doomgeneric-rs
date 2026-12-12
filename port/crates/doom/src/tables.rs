@@ -1,5 +1,17 @@
 //! Lookup tables from doomgeneric tables.c (finesine, finetangent, tantoangle).
 
+/// `FINEANGLES` (tables.h).
+pub const FINEANGLES: usize = 8192;
+
+/// `ANG45` (tables.h).
+pub const ANG45: i32 = 0x2000_0000u32 as i32;
+/// `ANG90` (tables.h).
+pub const ANG90: i32 = 0x4000_0000u32 as i32;
+/// `ANG180` (tables.h).
+pub const ANG180: i32 = 0x8000_0000u32 as i32;
+/// `ANG270` (tables.h).
+pub const ANG270: i32 = 0xc000_0000u32 as i32;
+
 pub const FINETANGENT: [i32; 4096] = [
     -170910304, -56965752, -34178904, -24413316, -18988036, -15535599, -13145455, -11392683,
     -10052327, -8994149, -8137527, -7429880, -6835455, -6329090, -5892567, -5512368,

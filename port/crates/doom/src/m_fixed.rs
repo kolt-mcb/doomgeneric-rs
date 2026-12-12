@@ -2,6 +2,7 @@
 
 pub type Fixed = i32;
 pub const FRACBITS: u32 = 16;
+pub const FRACUNIT: i32 = 1 << FRACBITS;
 
 pub fn fixed_mul(a: Fixed, b: Fixed) -> Fixed {
     ((a as i64 * b as i64) >> FRACBITS) as Fixed

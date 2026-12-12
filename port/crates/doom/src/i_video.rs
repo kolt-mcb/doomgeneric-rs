@@ -89,6 +89,22 @@ pub fn i_finish_update(eng: &mut Engine) {
 /// `I_StartFrame`: empty in doomgeneric.
 pub fn i_start_frame(_eng: &mut Engine) {}
 
+/// A `grabmouse_callback_t`.
+pub type GrabMouseCallback = fn(&mut Engine) -> bool;
+
+/// `I_GraphicsCheckCommandLine`: empty in doomgeneric.
+pub fn i_graphics_check_command_line(_eng: &mut Engine) {}
+
+/// `I_SetGrabMouseCallback`: the callback is stored but doomgeneric's
+/// renderer never asks for it, so nothing is done with it.
+pub fn i_set_grab_mouse_callback(_eng: &mut Engine, _func: GrabMouseCallback) {}
+
+/// `I_EnableLoadingDisk`: empty in doomgeneric.
+pub fn i_enable_loading_disk(_eng: &mut Engine) {}
+
+/// `I_BindVideoVariables`: empty in doomgeneric.
+pub fn i_bind_video_variables(_eng: &mut Engine) {}
+
 /// `I_UpdateNoBlit`: empty in doomgeneric.
 pub fn i_update_no_blit(_eng: &mut Engine) {}
 

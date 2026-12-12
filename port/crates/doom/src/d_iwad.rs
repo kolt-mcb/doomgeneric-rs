@@ -14,9 +14,10 @@ use crate::m_config::{
 };
 
 /// `GameMission_t` (d_mode.h).
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
 pub enum GameMission {
     /// `doom`.
+    #[default]
     Doom,
     /// `doom2`.
     Doom2,

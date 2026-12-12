@@ -13,7 +13,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 pub const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
-const FNV_PRIME: u64 = 0x1000_0000_01b3;
+const FNV_PRIME: u64 = 0x0100_0000_01b3;
 
 /// `fnv_bytes`.
 pub fn fnv_bytes(mut h: u64, data: &[u8]) -> u64 {
@@ -402,13 +402,17 @@ pub fn run_mode(case: &str, out: &str, workdir: &str) -> std::process::ExitCode 
     take_harness(&mut eng).line(&format!("S 0 {sh:016x}\n"));
 
     for f in 1..=frames {
+        // `for (frame = 1; frame <= case_frames; frame++) { draw_index = 0;
+        // run_actions(); doomgeneric_Tick(); ... }` (harness.c).
+        {
+            let h = take_harness(&mut eng);
+            h.frame = f;
+            h.draw_index = 0;
+        }
         run_actions(&mut eng, &actions, f);
         doom::d_main::doomgeneric_tick(&mut eng);
         let sh = crate::state::state_hash(&eng);
-        let h = take_harness(&mut eng);
-        h.frame = f;
-        h.draw_index = 0;
-        h.line(&format!("S {f} {sh:016x}\n"));
+        take_harness(&mut eng).line(&format!("S {f} {sh:016x}\n"));
     }
 
     let h = take_harness(&mut eng);

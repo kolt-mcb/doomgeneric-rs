@@ -7,7 +7,7 @@
 //! `wrapping_*` methods.
 
 use crate::d_iwad::Iwad;
-use crate::d_loop::TicLoop;
+use crate::d_loop::{TicCmdSet, TicLoop};
 use crate::g_game::Game;
 use crate::hu_stuff::HeadsUp;
 use crate::i_system::ExitFunc;
@@ -72,6 +72,8 @@ pub struct Engine {
     pub blue_offset: i32,
     /// `screenvisible` (i_video.c).
     pub screenvisible: bool,
+    /// `screensaver_mode` (i_video.c).
+    pub screensaver_mode: bool,
     /// `colors` (i_video.c): the palette converted to RGB.
     pub colors: [Color; 256],
     /// `usegamma` (i_video.c).
@@ -90,6 +92,9 @@ pub struct Engine {
     // ---- d_loop.c -----------------------------------------------------
     /// `gametic`.
     pub gametic: i32,
+    /// `startTime` (d_loop.c), the `I_GetTime()` reading `D_StartGameLoop`
+    /// recorded. Only `timingDemo` reads it.
+    pub start_time: i32,
     /// `maketic`.
     pub maketic: i32,
     /// `recvtic`.
@@ -108,10 +113,106 @@ pub struct Engine {
     pub singletics: bool,
     /// `localplayer`.
     pub localplayer: i32,
+    /// `drone` (d_main.c).
+    pub drone: bool,
+    /// `storedemo` (d_main.c).
+    pub storedemo: bool,
+    /// `net_client_connected` (d_net.c / net_client.c).
+    pub net_client_connected: bool,
     /// `ticdata`: `BACKUPTICS` ticcmd sets.
     pub ticdata: Vec<TicCmdSet>,
 
+    // ---- d_main.c ------------------------------------------------------
+    /// `nodrawers`.
+    pub nodrawers: bool,
+    /// `devparm`.
+    pub devparm: bool,
+    /// `testcontrols`.
+    pub testcontrols: bool,
+    /// `testcontrols_mousespeed`.
+    pub testcontrols_mousespeed: i32,
+    /// `main_loop_started`.
+    pub main_loop_started: bool,
+    /// `gamedescription`.
+    pub gamedescription: String,
+    /// `usergame`.
+    pub usergame: bool,
+    /// `demosequence`.
+    pub demosequence: i32,
+    /// `pagetic`.
+    pub pagetic: i32,
+    /// `pagename`: the lump `D_PageDrawer` caches.
+    pub pagename: String,
+    /// `wipegamestate` (d_main.c:164): initialised to `GS_DEMOSCREEN`, not to
+    /// the `gamestate` BSS zero, so that the first `D_Display` of the title
+    /// screen takes the `wipe == false` path.
+    pub wipegamestate: i32,
+    /// `title`: the lumpnum of `TITLEPIC`.
+    pub title: i32,
+    /// `bfgedition`.
+    pub bfgedition: bool,
+    /// `savingsecondary`.
+    pub savingsecondary: bool,
+    /// `iwadfile`: the path `D_FindIWAD` returned.
+    pub iwadfile: String,
+    /// `savegamedir`: `M_GetSaveGameDir`'s result.
+    pub savegamedir: String,
+    /// `modifiedgame`: set by `W_ParseCommandLine`.
+    pub modifiedgame: bool,
+    /// `singledemo`: quit after playing one demo.
+    pub singledemo: bool,
+
+    // ---- D_Display's function statics (d_main.c) ----------------------
+    /// `viewactivestate`.
+    pub viewactivestate: bool,
+    /// `menuactivestate`.
+    pub menuactivestate: bool,
+    /// `inhelpscreensstate`.
+    pub inhelpscreensstate: bool,
+    /// `fullscreen`.
+    pub fullscreen: bool,
+    /// `oldgamestate`: `D_Display`'s function-local static (d_main.c), not the
+    /// `g_game.c` global.
+    pub oldgamestate: i32,
+    /// `borderdrawcount`.
+    pub borderdrawcount: i32,
+
+    // ---- r_main.c ------------------------------------------------------
+    /// `viewactive`.
+    pub viewactive: bool,
+    /// `viewheight`.
+    pub viewheight: i32,
+    /// `viewwidth`.
+    pub viewwidth: i32,
+    /// `viewwindowx`.
+    pub viewwindowx: i32,
+    /// `viewwindowy`.
+    pub viewwindowy: i32,
+    /// `scaledviewwidth`.
+    pub scaledviewwidth: i32,
+    /// `displayplayer`.
+    pub displayplayer: i32,
+    /// `viewwindow`: the y lookup `R_InitTextureMapping` builds.
+    pub viewwindow: Vec<i32>,
+    /// `setblocks`.
+    pub setblocks: i32,
+    /// `setdetail`.
+    pub setdetail: i32,
+    /// `setsizeneeded`.
+    pub setsizeneeded: bool,
+    /// `colormaps`: the lumpnum of `COLORMAP`.
+    pub colormaps: i32,
+
+    // ---- m_menu.c / hu_stuff.c -----------------------------------------
+    /// `messageToPrint` (m_menu.c).
+    pub message_to_print: i32,
+    /// `inhelpscreens` (hu_stuff.c).
+    pub inhelpscreens: bool,
+
     // ---- g_game.c -----------------------------------------------------
+    /// `oldgamestate` (g_game.c): the global G_Ticker keeps, distinct from
+    /// `D_Display`'s function-local static of the same name.
+    pub g_ticker_oldgamestate: i32,
     /// `leveltime`.
     pub leveltime: i32,
     /// `gamestate`: BSS, so it starts at `GS_LEVEL` (0) like the C global.
@@ -148,7 +249,57 @@ pub struct Engine {
     pub dloop: TicLoop,
     /// `g_game.c`.
     pub game: Game,
+
+    /// `g_game.c`'s input state: `gamekeydown`, `mousebuttons`,
+    /// `joybuttons`, the joystick axes and the double-click counters.
+    pub input: crate::g_game::Input,
+
+    /// `forwardmove[2]` (g_game.c). `D_DoomMain`'s `-turbo` scales these, so
+    /// they are mutable state rather than the `g_game::FORWARD_MOVE` const.
+    pub forward_move: [i32; 2],
+    /// `sidemove[2]` (g_game.c), scaled by `-turbo` as above.
+    pub side_move: [i32; 2],
+
+    // ---- m_controls.c -------------------------------------------------
+    /// `key_right` .. `key_speed`.
+    pub key_right: i32,
+    pub key_left: i32,
+    pub key_up: i32,
+    pub key_down: i32,
+    pub key_strafe_left: i32,
+    pub key_strafe_right: i32,
+    pub key_fire: i32,
+    pub key_use: i32,
+    pub key_strafe: i32,
+    pub key_speed: i32,
+    /// `weapon_keys[8]`: `key_weapon1` .. `key_weapon8`.
+    pub weapon_keys: [i32; 8],
+    /// `dclick_use` (m_misc.c).
+    pub dclick_use: bool,
 }
+
+/// `gamestate_t` (doomstat.h).
+pub const GS_LEVEL: i32 = 0;
+pub const GS_INTERMISSION: i32 = 1;
+pub const GS_FINALE: i32 = 2;
+pub const GS_DEMOSCREEN: i32 = 3;
+
+/// `gameaction_t` (doomstat.h).
+pub const GA_NOTHING: i32 = 0;
+pub const GA_LOADLEVEL: i32 = 1;
+pub const GA_NEWGAME: i32 = 2;
+pub const GA_LOADGAME: i32 = 3;
+pub const GA_SAVEGAME: i32 = 4;
+pub const GA_PLAYDEMO: i32 = 5;
+pub const GA_COMPLETED: i32 = 6;
+pub const GA_VICTORY: i32 = 7;
+pub const GA_WORLDDONE: i32 = 8;
+pub const GA_SCREENSHOT: i32 = 9;
+
+/// `playerstate_t` (doomstat.h).
+pub const PST_LIVE: i32 = 0;
+pub const PST_DEAD: i32 = 1;
+pub const PST_REBORN: i32 = 2;
 
 /// A `color` (i_video.c).
 #[derive(Default, Clone, Copy)]
@@ -158,30 +309,6 @@ pub struct Color {
     pub b: u8,
 }
 
-/// One `ticcmd_set_t` (d_loop.c): `MAXPLAYERS` commands plus the ingame
-/// flags. `cmds` is `ticcmd_t`, whose only used field here is the command
-/// byte stream the playsim reads; the title screen never reads it.
-#[derive(Default, Clone)]
-pub struct TicCmdSet {
-    pub ingame: [bool; MAXPLAYERS],
-    pub cmds: [TicCmd; MAXPLAYERS],
-}
-
-/// `ticcmd_t` (d_ticcmd.h), reduced to the fields the port needs. The C
-/// struct is 32 bytes; `BuildTiccmd` memsets it and fills the movement
-/// fields, so the exact width only matters for `memcpy`.
-#[derive(Default, Clone, Copy)]
-pub struct TicCmd {
-    pub forwardmove: i32,
-    pub sidemove: i32,
-    pub angleturn: i32,
-    pub conscmd: i32,
-    pub chipsize: u8,
-    pub angleaim: i32,
-    pub cameradelta: [i32; 2],
-    pub gamebuttons: i32,
-    pub bytebuttons: [bool; 8],
-}
 
 impl Engine {
     pub fn new(platform: Box<dyn Platform>) -> Engine {
@@ -200,6 +327,7 @@ impl Engine {
             green_offset: 0,
             blue_offset: 0,
             screenvisible: false,
+            screensaver_mode: false,
             colors: [Color::default(); 256],
             usegamma: 0,
             frame_pixels: vec![0u32; crate::RESX * crate::RESY],
@@ -216,7 +344,11 @@ impl Engine {
             new_sync: false,
             singletics: false,
             localplayer: 0,
+            drone: false,
+            storedemo: false,
+            net_client_connected: false,
             ticdata: vec![TicCmdSet::default(); crate::d_loop::BACKUPTICS],
+            g_ticker_oldgamestate: 0,
             leveltime: 0,
             gamestate: 0,
             gameaction: 0,
@@ -228,17 +360,80 @@ impl Engine {
             automapactive: false,
             prndindex: 0,
             rndindex: 0,
+            nodrawers: false,
+            devparm: false,
+            testcontrols: false,
+            testcontrols_mousespeed: 0,
+            main_loop_started: false,
+            gamedescription: String::new(),
+            usergame: false,
+            demosequence: 0,
+            pagetic: 0,
+            pagename: String::new(),
+            wipegamestate: GS_DEMOSCREEN,
+            title: 0,
+            bfgedition: false,
+            savingsecondary: false,
+            iwadfile: String::new(),
+            savegamedir: String::new(),
+            modifiedgame: false,
+            singledemo: false,
+            viewactivestate: false,
+            menuactivestate: false,
+            inhelpscreensstate: false,
+            fullscreen: false,
+            oldgamestate: -1,
+            borderdrawcount: 0,
+            viewactive: false,
+            viewheight: 0,
+            viewwidth: 0,
+            viewwindowx: 0,
+            viewwindowy: 0,
+            scaledviewwidth: 0,
+            displayplayer: 0,
+            viewwindow: vec![0i32; SCREENHEIGHT],
+            setblocks: 10,
+            setdetail: 0,
+            setsizeneeded: false,
+            colormaps: 0,
+            message_to_print: 0,
+            inhelpscreens: false,
             m_argv: Default::default(),
             m_config: Default::default(),
             d_iwad: Default::default(),
             s_sound: Default::default(),
             m_menu: Default::default(),
-            r_data: Default::default(),
+            r_data: Render::new(),
             p_setup: Default::default(),
             st_stuff: Default::default(),
             hu_stuff: Default::default(),
+            start_time: 0,
             dloop: Default::default(),
             game: Default::default(),
+            input: crate::g_game::Input::new(),
+            forward_move: crate::g_game::FORWARD_MOVE,
+            side_move: crate::g_game::SIDE_MOVE,
+            key_right: crate::doomkeys::KEY_RIGHTARROW as i32,
+            key_left: crate::doomkeys::KEY_LEFTARROW as i32,
+            key_up: crate::doomkeys::KEY_UPARROW as i32,
+            key_down: crate::doomkeys::KEY_DOWNARROW as i32,
+            key_strafe_left: crate::doomkeys::KEY_STRAFE_L as i32,
+            key_strafe_right: crate::doomkeys::KEY_STRAFE_R as i32,
+            key_fire: crate::doomkeys::KEY_FIRE as i32,
+            key_use: crate::doomkeys::KEY_USE as i32,
+            key_strafe: crate::doomkeys::KEY_RALT as i32,
+            key_speed: crate::doomkeys::KEY_RSHIFT as i32,
+            weapon_keys: [
+                b'1' as i32,
+                b'2' as i32,
+                b'3' as i32,
+                b'4' as i32,
+                b'5' as i32,
+                b'6' as i32,
+                b'7' as i32,
+                b'8' as i32,
+            ],
+            dclick_use: false,
         }
     }
 

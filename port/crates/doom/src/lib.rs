@@ -6,6 +6,7 @@
 //! music modules (see ref/HARNESS.md).
 #![forbid(unsafe_code)]
 
+pub mod am_map;
 pub mod d_event;
 pub mod m_argv;
 pub mod m_config;
@@ -13,24 +14,35 @@ pub mod d_iwad;
 pub mod s_sound;
 pub mod m_menu;
 pub mod r_data;
+pub mod p_saveg;
 pub mod p_setup;
 pub mod st_stuff;
 pub mod hu_stuff;
 pub mod d_loop;
 pub mod d_main;
+pub mod d_net;
 pub mod doomkeys;
 pub mod engine;
+pub mod f_finale;
+pub mod f_wipe;
 pub mod g_game;
+pub mod i_endoom;
 pub mod i_system;
 pub mod i_video;
 pub mod m_bbox;
 pub mod m_fixed;
 pub mod m_random;
 pub mod patch;
+pub mod r_main;
+pub mod statdump;
 pub mod tables;
 pub mod tables_math;
 pub mod v_video;
+pub mod w_checksum;
+pub mod w_main;
 pub mod w_wad;
+pub mod wi_stuff;
+pub mod d_mode;
 pub mod z_zone;
 
 /// Width and height of the frame buffer, as doomgeneric's defaults.

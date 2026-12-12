@@ -13,6 +13,8 @@
 //! The stdc file backend never memory-maps (`wad.mapped` stays NULL), so
 //! every cached lump goes through the zone, as in C.
 
+use crate::engine::Engine;
+
 use std::fs;
 use std::io;
 
@@ -308,5 +310,39 @@ impl Wads {
     pub fn release_lump_name(&mut self, zone: &mut Zone, name: &[u8]) {
         let n = self.get_num_for_name(zone, name) as usize;
         self.release_lump_num(zone, n);
+    }
+}
+/// `W_Init` (w_wad.c): reset the WAD list. Nothing to do because a fresh
+/// `Wads` already starts empty and unhashed.
+pub fn w_init(_eng: &mut Engine) {}
+
+/// `unique_lumps` (w_wad.c): one lump that only ever appears in a given
+/// mission's IWAD.
+const UNIQUE_LUMPS: [(crate::d_iwad::GameMission, &[u8]); 4] = [
+    (crate::d_iwad::GameMission::Doom, b"POSSA1"),
+    (crate::d_iwad::GameMission::Heretic, b"IMPXA1"),
+    (crate::d_iwad::GameMission::Hexen, b"ETTNA1"),
+    (crate::d_iwad::GameMission::Strife, b"AGRDA1"),
+];
+
+/// `W_CheckCorrectIWAD` (w_wad.c): refuse an IWAD whose marker lumps belong
+/// to a different mission.
+pub fn w_check_correct_iwad(eng: &mut Engine, mission: crate::d_iwad::GameMission) {
+    for (other, lumpname) in UNIQUE_LUMPS {
+        if mission == other {
+            continue;
+        }
+
+        if eng.wads.check_num_for_name(&eng.zone, lumpname) >= 0 {
+            eng.i_error(&format!(
+                "\nYou are trying to use a {} IWAD file with the {}{} binary.\n\
+                 This isn't going to work.\nYou probably want to use the {}{} binary.",
+                crate::d_iwad::d_suggest_game_name(other, crate::d_iwad::GameMode::Indetermined),
+                crate::d_mode::PROGRAM_PREFIX,
+                crate::d_mode::d_game_mission_string(mission),
+                crate::d_mode::PROGRAM_PREFIX,
+                crate::d_mode::d_game_mission_string(other),
+            ));
+        }
     }
 }

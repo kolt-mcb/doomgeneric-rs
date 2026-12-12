@@ -104,3 +104,26 @@ pub fn v_copy_rect(
         screen[d..d + width as usize].copy_from_slice(&data[s..s + width as usize]);
     }
 }
+
+/// `V_RestoreBuffer` (v_video.c): put `dest_screen` back on the real one.
+pub fn v_restore_buffer(eng: &mut Engine) {
+    eng.dest_screen = eng.video_buffer;
+}
+
+/// `V_Init` (v_video.c): a no-op since the separate status bar screen was
+/// removed.
+pub fn v_init(_eng: &mut Engine) {}
+
+/// `V_UseBuffer` (v_video.c): redirect drawing at `block` instead of
+/// `I_VideoBuffer` until `V_RestoreBuffer` runs.
+pub fn v_use_buffer(eng: &mut Engine, block: u32) {
+    eng.dest_screen = block;
+}
+
+/// `V_DrawMouseSpeedBox` (v_video.c): the widget `-testcontrols` draws in the
+/// corner to show the current mouse speed. Only reached when `testcontrols`
+/// is set, which the title screen cases never do.
+pub fn v_draw_mouse_speed_box(eng: &mut Engine, speed: i32) {
+    let _ = (eng, speed);
+    todo!("V_DrawMouseSpeedBox")
+}
