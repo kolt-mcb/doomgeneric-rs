@@ -3,3 +3,4 @@
 # Once a category passes it may not be removed: the board fails a PR that
 # skips a test that passed before.
 math
+wad
