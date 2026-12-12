@@ -54,7 +54,7 @@ impl Engine {
         let lump = self.wads.cache_lump_name(PLAYPAL.as_bytes(), crate::w_wad::PU_CACHE);
         let len = self.wads.lump_length(lump);
         let palette = self.wads.lump_data(lump)[..len.max(0) as usize].to_vec();
-        self.video.set_palette(&palette);
+        self.video.set_palette(&palette, self.usegamma);
     }
 
     // ---- i_system.c / m_misc.c: banners and config (all silent) ----
