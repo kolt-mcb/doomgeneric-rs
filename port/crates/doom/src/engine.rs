@@ -31,6 +31,8 @@ pub struct Engine {
     // ---- w_wad.c / v_video.c / m_random.c ----
     pub wads: Wads,
     pub video: Video,
+    /// `hu_font` (hu_stuff.c): loaded by `HU_Init`.
+    pub hu_font: crate::hu::HuFont,
     pub random: Random,
 
     // ---- i_timer.c ----
@@ -229,6 +231,7 @@ impl Engine {
         Self {
             args,
             wads: Wads::new(),
+            hu_font: crate::hu::HuFont::default(),
             video: Video::new(),
             random: Random::new(),
             basetime: 0,

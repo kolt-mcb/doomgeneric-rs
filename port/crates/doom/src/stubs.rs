@@ -141,9 +141,10 @@ impl Engine {
     /// state hash confirms (S(0) has none).
     pub fn p_init(&mut self) {}
 
-    /// `HU_Init` (hu_stuff.c): the chat/font state; nothing reads it at the
-    /// title screen.
-    pub fn hu_init(&mut self) {}
+    /// `HU_Init` (hu_stuff.c): load the heads-up font (`STCFN033`..`STCFN095`).
+    pub fn hu_init(&mut self) {
+        self.hu_font = crate::hu::HuFont::load(&mut self.wads);
+    }
 
     /// `ST_Init` (st_stuff.c): the status-bar state; drawn only in
     /// `GS_LEVEL`.
