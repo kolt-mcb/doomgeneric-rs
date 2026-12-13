@@ -66,30 +66,7 @@ impl Engine {
 
     /// `R_PointToAngle` (r_main.c): angle from the view origin to (x, y).
     pub fn r_point_to_angle(&self, x: i32, y: i32) -> u32 {
-        let mut x = x.wrapping_sub(self.viewx);
-        let mut y = y.wrapping_sub(self.viewy);
-        if x == 0 && y == 0 {
-            return 0;
-        }
-        let mut angle = 0u32;
-        if x >= 0 {
-            if y >= 0 {
-                x = -x;
-                y = -y;
-                angle = slope_div(y as u32, x as u32);
-            } else {
-                angle = slope_div(y as u32, x as u32) + FINEANGLES as u32 / 2;
-            }
-        } else {
-            if y >= 0 {
-                y = -y;
-                angle = slope_div(y as u32, x as u32) + FINEANGLES as u32 / 2;
-            } else {
-                x = -x;
-                angle = slope_div(y as u32, x as u32) + FINEANGLES as u32;
-            }
-        }
-        angle
+        crate::tables_math::point_to_angle2(self.viewx, self.viewy, x, y)
     }
 
     /// `R_PointToAngle2` (r_main.c).
