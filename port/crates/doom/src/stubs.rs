@@ -22,7 +22,23 @@ use crate::Platform;
 /// `S_Shutdown`'s platform calls emit no trace lines.
 pub fn i_error(msg: &str) -> ! {
     eprintln!("I_Error: {msg}");
+    // The C's exit() runs the harness's atexit(finish): the E and G lines.
+    let hook = EXIT_HOOK.with(|h| h.borrow_mut().take());
+    if let Some(mut f) = hook {
+        f();
+    }
     std::process::exit(255);
+}
+
+thread_local! {
+    static EXIT_HOOK: std::cell::RefCell<Option<Box<dyn FnMut()>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Register what runs when the engine exits through `I_Error` (the test
+/// runner's `atexit` handler in harness.c).
+pub fn set_exit_hook(f: Box<dyn FnMut()>) {
+    EXIT_HOOK.with(|h| *h.borrow_mut() = Some(f));
 }
 
 /// `R_VideoErase` (r_draw.c:919): copies `count` bytes at `ofs` from
