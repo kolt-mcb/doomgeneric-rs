@@ -947,6 +947,9 @@ fn run_mode(case_path: &str, out_path: &str, workdir: &str) -> ExitCode {
         }
     }
 
+    // A demo still being recorded is written the way G_CheckDemoStatus
+    // writes it, then the E line and the files.
+    engine.write_demo_file();
     if !finished.replace(true) {
         finish(&mut plat.borrow_mut(), ".");
     }
