@@ -961,9 +961,37 @@ impl Engine {
         self.hu_init();
         self.st_init();
 
-        // storedemo / -playdemo / -warped / startloadgame: none apply.
+        // storedemo / -warped / startloadgame: none apply.
         self.storedemo = false;
         self.startloadgame = -1;
+
+        // -statdump, then -record (parse_params), then the demo selectors.
+        // With Vanilla's "-playdemo demo1" trick the demo lump is named by
+        // the argument when no file of that name loads (D_AddFile fails).
+        {
+            use crate::argv::check_parm_with_args;
+            let mut p = check_parm_with_args(&self.args, "-playdemo", 1);
+            let playdemo = p > 0;
+            if p == 0 {
+                p = check_parm_with_args(&self.args, "-timedemo", 1);
+            }
+            if p > 0 {
+                let name: String = self.args[p + 1].chars().take(8).collect();
+                if playdemo {
+                    self.singledemo = true;
+                    self.g_deferred_play_demo(&name);
+                } else {
+                    // G_TimeDemo
+                    self.nodrawers = check_parm_with_args(&self.args, "-nodraw", 0) > 0;
+                    self.timingdemo = true;
+                    self.singletics = true;
+                    self.defdemoname = name;
+                    self.gameaction = GA_PLAYDEMO;
+                }
+                self.d_doom_loop();
+                return;
+            }
+        }
 
         if self.autostart || self.netgame {
             self.g_init_new(self.startskill, self.startepisode, self.startmap);
@@ -1368,6 +1396,9 @@ impl Engine {
     /// once (gamestate != oldgamestate), the menu drawer is a no-op, then
     /// NetUpdate and the finished frame (**the V line**).
     fn d_display(&mut self) {
+        if self.nodrawers {
+            return; // for comparative timing / profiling
+        }
         if self.setsizeneeded {
             self.r_execute_set_view_size();
             self.display_oldgamestate = -1;

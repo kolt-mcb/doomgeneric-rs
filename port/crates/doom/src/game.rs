@@ -1461,7 +1461,7 @@ impl Engine {
 
             if self.singledemo {
                 // I_Quit (): a single -playdemo run exits cleanly.
-                self.i_error("G_CheckDemoStatus: singledemo quit");
+                self.i_quit();
             } else {
                 self.d_advance_demo(); // D_AdvanceDemo
             }
