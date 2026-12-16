@@ -209,6 +209,8 @@ pub struct Player {
     pub frags: [i32; MAXPLAYERS],
     pub extralight: i32,
     pub fixedcolormap: i32,
+    /// `didsecret` (d_player.h): a secret level was found (saved, not yet set).
+    pub didsecret: i32,
     /// `players[i].cmd` — filled from `netcmds[i]` each tic.
     pub cmd: TicCmd,
     /// `player_t.message` — never set at the title screen.
@@ -412,6 +414,8 @@ impl Engine {
                 GA_LOADLEVEL => self.g_do_load_level(),
                 GA_PLAYDEMO => self.g_do_play_demo(),
                 GA_NEWGAME => self.g_do_new_game(),
+                GA_LOADGAME => self.g_do_load_game(),
+                GA_SAVEGAME => self.g_do_save_game(),
                 // ga_newgame (-warp / new game), save / load / level-exit /
                 // victory / screenshot are other tasks' engines (play, 1048,
                 // finale); none fires from an attract demo, so they are
@@ -431,7 +435,9 @@ impl Engine {
             if self.demoplayback {
                 self.g_read_demo_ticcmd(&mut cmd);
             }
-            // G_WriteDemoTiccmd: demorecording is false here.
+            if self.demorecording {
+                self.g_write_demo_ticcmd(&mut cmd);
+            }
             if cmd.forwardmove as i32 > TURBOTHRESHOLD {
                 self.turbodetected[i] = true;
             }
@@ -458,7 +464,7 @@ impl Engine {
                         }
                     }
                     BTS_SAVEGAME => {
-                        if self.savedescription.is_empty() {
+                        if self.savedescription[0] == 0 {
                             // M_StringCopy(savedescription, "NET GAME", ...)
                             self.savedescription = [0u8; 32];
                             self.savedescription[..8].copy_from_slice(b"NET GAME");
@@ -493,6 +499,9 @@ impl Engine {
                 // the player — a hashed effect on the player's angle.
                 self.random.m_random();
                 self.am_ticker();
+                // HU_Ticker: consumes plr->message (the saved pointer field)
+                // and runs the message timeout; no hashed state.
+                self.hu_ticker();
             }
             GS_DEMOSCREEN => self.d_page_ticker(),
             GS_INTERMISSION => self.i_error("G_Ticker: WI_Ticker unimplemented"),
@@ -521,7 +530,7 @@ impl Engine {
         let n = desc.len().min(31);
         d[..n].copy_from_slice(&desc[..n]);
         self.savedescription = d;
-        self.gameaction = GA_SAVEGAME;
+        self.sendsave = true;
     }
 
     /// `G_DeferedInitNew` (g_game.c:1698).
@@ -688,7 +697,14 @@ impl Engine {
             self.sendsave = false;
             cmd.buttons = BT_SPECIAL | (BTS_SAVEGAME as u8) | ((self.savegameslot as u8) << 2);
         }
-        // lowres_turn is false (default config).
+        // low-res turning (g_game.c:580)
+        if self.lowres_turn {
+            let desired_angleturn = cmd.angleturn.wrapping_add(self.lowres_carry);
+            // round angleturn to the nearest 256 unit boundary
+            cmd.angleturn = (desired_angleturn.wrapping_add(128) as u16 & 0xff00) as i16;
+            // carry forward the error from the reduced resolution
+            self.lowres_carry = desired_angleturn.wrapping_sub(cmd.angleturn);
+        }
     }
 
     /// `G_Responder` (g_game.c:~740).
@@ -1090,7 +1106,7 @@ impl Engine {
     /// `G_VanillaVersionCode` (g_game.c:2040): the demo version byte this
     /// build expects. `exe_doom_1_2` is an error; 1.666/1.7/1.8 map to
     /// 106/107/108; everything else (1.9 and all variants) is 109.
-    fn g_vanilla_version_code(&self) -> i32 {
+    pub(crate) fn g_vanilla_version_code(&self) -> i32 {
         match self.gameversion {
             crate::stubs::EXE_DOOM_1_2 => {
                 self.i_error("Doom 1.2 does not have a version code!")
@@ -1458,10 +1474,108 @@ impl Engine {
         }
 
         if self.demorecording {
-            // Recording: append the end marker and write the demo file. The
-            // harness cases never record; marked rather than guessed.
-            self.i_error("G_CheckDemoStatus: demo recording unimplemented");
+            // *demo_p++ = DEMOMARKER; M_WriteFile (demoname, ...)
+            self.write_demo_file();
+            self.demorecording = false;
+            let msg = format!("Demo {} recorded", self.demoname);
+            self.i_error(&msg);
         }
+    }
+
+    /// The demo being recorded: `DEMOMARKER` appended, then
+    /// `M_WriteFile(demoname, demobuffer, demo_p - demobuffer)`. Also what
+    /// the harness's `finish` does for a run that ends while recording.
+    pub fn write_demo_file(&self) {
+        if !self.demorecording {
+            return;
+        }
+        let end = self.demo_p.min(self.demobuffer.len());
+        let mut data = self.demobuffer[..end].to_vec();
+        data.push(0x80); // DEMOMARKER
+        let _ = std::fs::write(&self.demoname, &data);
+    }
+
+    /// `G_RecordDemo` (g_game.c:2010).
+    pub fn g_record_demo(&mut self, name: &str) {
+        self.usergame = false;
+        self.demoname = format!("{name}.lmp");
+        let mut maxsize: usize = 0x20000;
+        let p = crate::argv::check_parm_with_args(&self.args, "-maxdemo", 1);
+        if p > 0 {
+            let v = crate::engine::atoi(&self.args[p as usize + 1]);
+            maxsize = (v as i64).wrapping_mul(1024) as usize;
+        }
+        self.demobuffer = vec![0u8; maxsize];
+        self.demo_p = 0;
+        self.demoend = maxsize;
+        self.demorecording = true;
+    }
+
+    /// `G_BeginRecording` (g_game.c:2058).
+    pub fn g_begin_recording(&mut self) {
+        self.longtics = crate::argv::check_parm(&self.args, "-longtics") != 0;
+        // If not recording a longtics demo, record in low res
+        self.lowres_turn = !self.longtics;
+        self.demo_p = 0;
+        let mut head: Vec<u8> = Vec::new();
+        // Save the right version code for this demo
+        if self.longtics {
+            head.push(111); // DOOM_191_VERSION
+        } else {
+            head.push(self.g_vanilla_version_code() as u8);
+        }
+        head.push(self.gameskill as u8);
+        head.push(self.gameepisode as u8);
+        head.push(self.gamemap as u8);
+        head.push(self.deathmatch as u8);
+        head.push(self.respawnparm as u8);
+        head.push(self.fastparm as u8);
+        head.push(self.nomonsters as u8);
+        head.push(self.consoleplayer as u8);
+        for i in 0..MAXPLAYERS {
+            head.push(self.playeringame[i] as u8);
+        }
+        for b in head {
+            self.demobuffer[self.demo_p] = b;
+            self.demo_p += 1;
+        }
+    }
+
+    /// `G_WriteDemoTiccmd` (g_game.c:1956).
+    pub fn g_write_demo_ticcmd(&mut self, cmd: &mut TicCmd) {
+        const KEY_DEMO_QUIT: usize = b'q' as usize;
+        if self.gamekeydown[KEY_DEMO_QUIT] {
+            // press q to end demo recording
+            self.g_check_demo_status();
+        }
+
+        let demo_start = self.demo_p;
+        let mut put = |s: &mut Self, b: u8| {
+            if s.demo_p < s.demobuffer.len() {
+                s.demobuffer[s.demo_p] = b;
+            }
+            s.demo_p += 1;
+        };
+        put(self, cmd.forwardmove as u8);
+        put(self, cmd.sidemove as u8);
+        if self.longtics {
+            put(self, (cmd.angleturn & 0xff) as u8);
+            put(self, ((cmd.angleturn >> 8) & 0xff) as u8);
+        } else {
+            put(self, (cmd.angleturn >> 8) as u8);
+        }
+        put(self, cmd.buttons);
+
+        // reset demo pointer back
+        self.demo_p = demo_start;
+
+        if self.demo_p + 16 > self.demoend {
+            // vanilla_demo_limit is on by default: no more space
+            self.g_check_demo_status();
+            return;
+        }
+
+        self.g_read_demo_ticcmd(cmd); // make SURE it is exactly the same
     }
 }
 
