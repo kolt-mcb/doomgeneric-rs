@@ -14,6 +14,7 @@ use crate::hu::Hu;
 use crate::m_random::Random;
 use crate::p_maputl::{DivLine, Intercept, MAXINTERCEPTS};
 use crate::p_setup::Level;
+use crate::r_bsp::{ClipRange, DrawSeg};
 use crate::r_data::RData;
 use crate::sound::{Channel, MusicInfo, NUMMUSIC, NUMSFX, SNDDEVICE_SB};
 use crate::stubs::*;
@@ -311,6 +312,12 @@ pub struct Engine {
     pub advancedemo: bool,
     /// f_wipe.c's `wipegamestate` (init GS_DEMOSCREEN).
     pub wipegamestate: i32,
+    /// f_wipe.c's `wipe_scr_start` / `wipe_scr_end` (I_ReadScreen copies of
+    /// the outgoing and incoming screens, SCREENWIDTH*SCREENHEIGHT indices).
+    /// Empty until the first wipe; the melt's pixel shuffling reads them.
+    /// Rendering-only: not part of the state hash.
+    pub wipe_scr_start: Vec<u8>,
+    pub wipe_scr_end: Vec<u8>,
     /// `bfgedition` (false).
     pub bfgedition: bool,
     /// am_map.c's `automapactive` (false) — read by the state hash.
@@ -472,6 +479,171 @@ pub struct Engine {
     pub scaledviewwidth: i32,
     pub viewangletox: Vec<i32>,
     pub xtoviewangle: Vec<i32>,
+    // ---- renderer per-frame state (task 1908 M1) ----
+    // C keeps these as file-scope globals (r_bsp.c:41-85, r_segs.c:39-72);
+    // the port's convention is Engine fields.
+    /// `curline`/`sidedef`/`linedef`/`frontsector`/`backsector`
+    /// (r_bsp.c:41-45): traversal cursors — level indices.
+    pub curline: Option<usize>,
+    pub sidedef: Option<usize>,
+    pub linedef: Option<usize>,
+    pub frontsector: Option<usize>,
+    pub backsector: Option<usize>,
+    /// `drawsegs[MAXDRAWSEGS]` / `ds_p` (r_bsp.c:47-48).
+    pub drawsegs: Vec<DrawSeg>,
+    pub ds_p: usize,
+    /// `solidsegs[MAXSEGS]` / `newend` (r_bsp.c:75-77).
+    pub solidsegs: Vec<ClipRange>,
+    pub newend: usize,
+    /// `rw_angle1` (r_bsp.c:53): the seg's first-vertex angle.
+    pub rw_angle1: u32,
+    /// `sscount` (r_state.h:117): subsectors visited this frame.
+    pub sscount: i32,
+    /// `extralight` (r_state.h:113): the viewed player's extralight (M3).
+    pub extralight: i32,
+    /// The `rw_*` scratch and world heights (r_segs.c:39-72).
+    pub rw_x: i32,
+    pub rw_stopx: i32,
+    pub rw_scale: i32,
+    pub rw_scalestep: i32,
+    pub rw_distance: i32,
+    pub rw_normalangle: u32,
+    pub rw_offset: i32,
+    pub rw_centerangle: u32,
+    pub rw_midtexturemid: i32,
+    pub rw_toptexturemid: i32,
+    pub rw_bottomtexturemid: i32,
+    pub worldtop: i32,
+    pub worldbottom: i32,
+    pub worldhigh: i32,
+    pub worldlow: i32,
+    pub markfloor: bool,
+    pub markceiling: bool,
+    pub segtextured: bool,
+    /// `midtexture`/`toptexture`/`bottomtexture` (r_segs.c:46-48):
+    /// translated texture indices (0 = none); `maskedtexture` is a
+    /// boolean (r_segs.c:45).
+    pub midtexture: i32,
+    pub toptexture: i32,
+    pub bottomtexture: i32,
+    pub maskedtexture: bool,
+    // ---- renderer plane/span state (task 1908 M2) ----
+    // C keeps these as file-scope globals (r_plane.c:37-86, r_draw.c's
+    // ds_* state); the port's convention is Engine fields.
+    /// `visplanes[MAXVISPLANES]` / `lastvisplane` (r_plane.c:45-47).
+    pub visplanes: Vec<crate::r_plane::VisPlane>,
+    pub lastvisplane: usize,
+    /// `floorplane` / `ceilingplane` (r_plane.c:48-49): the visplane the
+    /// traversal is currently marking — level indices into `visplanes`.
+    pub floorplane: Option<usize>,
+    pub ceilingplane: Option<usize>,
+    /// `openings[MAXOPENINGS]` / `lastopening` (r_plane.c:52-54):
+    /// MAXOPENINGS = SCREENWIDTH*64 = 20480.
+    pub openings: Vec<i16>,
+    pub lastopening: usize,
+    /// `floorclip` / `ceilingclip` (r_plane.c:62-63): per-column clip,
+    /// C `short[SCREENWIDTH]`.
+    pub floorclip: Vec<i16>,
+    pub ceilingclip: Vec<i16>,
+    /// `spanstart` / `spanstop` (r_plane.c:69-70).
+    pub spanstart: Vec<i32>,
+    pub spanstop: Vec<i32>,
+    /// `planeheight` (r_plane.c:76).
+    pub planeheight: i32,
+    /// `yslope[SCREENHEIGHT]` / `distscale[SCREENWIDTH]` (r_plane.c:78-79),
+    /// built by `R_ExecuteSetViewSize`.
+    pub yslope: Vec<i32>,
+    pub distscale: Vec<i32>,
+    /// `basexscale` / `baseyscale` (r_plane.c:80-81).
+    pub basexscale: i32,
+    pub baseyscale: i32,
+    /// `cachedheight`/`cacheddistance`/`cachedxstep`/`cachedystep`
+    /// (r_plane.c:83-86): R_MapPlane's per-row cache.
+    pub cachedheight: Vec<i32>,
+    pub cacheddistance: Vec<i32>,
+    pub cachedxstep: Vec<i32>,
+    pub cachedystep: Vec<i32>,
+    /// `planezlight` (r_plane.c:75): C is a `lighttable_t**` row pointer;
+    /// the port stores the row index into `zlight` (None = unset).
+    pub planezlight: Option<usize>,
+    /// `zlight[LIGHTLEVELS][MAXLIGHTZ]` (r_main.c:102), built by
+    /// `R_InitLightTables`. C stores `colormaps + level*256` pointers;
+    /// the port stores the byte offset `level*256` into the cached
+    /// COLORMAP lump (the draw layer adds the base).
+    pub zlight: Vec<Vec<i32>>,
+    /// `scalelight[LIGHTLEVELS][MAXLIGHTSCALE]` (r_main.c:100), built by
+    /// `R_ExecuteSetViewSize`; same offset representation as `zlight`.
+    pub scalelight: Vec<Vec<i32>>,
+    /// `spritelights` (r_things.c:33): the light-table row `R_AddSprites`
+    /// picks per sector (a `scalelight` row — same offset representation);
+    /// `R_ProjectSprite` indexes it by `xscale >> (LIGHTSCALESHIFT -
+    /// detailshift)`. Empty until the first `R_AddSprites` of a frame.
+    pub spritelights: Vec<i32>,
+    /// `pspritescale` / `pspriteiscale` (r_main.c:718-719).
+    pub pspritescale: i32,
+    pub pspriteiscale: i32,
+    /// `skytexturemid` (r_sky.c:39): `R_InitSkyMap` sets 100*FRACUNIT.
+    pub skytexturemid: i32,
+    /// `fixedcolormap` (r_main.c): a `lighttable_t*` override (invul);
+    /// the port stores the colormap byte offset (None = NULL). The setter
+    /// block lives in `R_SetupFrame` (M3).
+    pub fixedcolormap: Option<i32>,
+    /// The span-drawer state `R_MapPlane`/`R_DrawPlanes` fill and
+    /// `R_DrawSpan` consumes (r_draw.c's `ds_*` globals). M2 computes
+    /// them faithfully; the drawer itself lands with M3.
+    pub ds_xfrac: i32,
+    pub ds_yfrac: i32,
+    pub ds_xstep: i32,
+    pub ds_ystep: i32,
+    /// `ds_colormap` (r_draw.c): byte offset into the cached COLORMAP
+    /// lump (C: `lighttable_t*`).
+    pub ds_colormap: i32,
+    /// `mfloorclip[SCREENWIDTH]` (r_things.c file-scope):
+    /// per-column floor clip for the masked draw (M4).
+    pub mfloorclip: Vec<i32>,
+    /// `mceilingclip[SCREENWIDTH]` (r_things.c file-scope) (M4).
+    pub mceilingclip: Vec<i32>,
+    /// `spryscale` (r_things.c): sprite vertical scale, fixed point (M4).
+    pub spryscale: i32,
+    /// `sprtopscreen` (r_things.c): fixed-point y of the sprite top (M4).
+    pub sprtopscreen: i32,
+    pub ds_y: i32,
+    pub ds_x1: i32,
+    pub ds_x2: i32,
+    /// `dc_iscale` / `dc_texturemid` / `dc_x` / `dc_yl` / `dc_yh`
+    /// (r_draw.c's column-drawer state): the sky path of `R_DrawPlanes`
+    /// sets iscale/texturemid per plane and the column per pixel in M3.
+    pub ds_iscale: i32,
+    pub ds_texturemid: i32,
+    pub ds_x: i32,
+    pub ds_yl: i32,
+    pub ds_yh: i32,
+    /// `ds_source` (r_draw.c): C is `byte*` into a cached lump; the port
+    /// stores the lump index.
+    pub ds_source: Option<usize>,
+    /// `dc_source` (r_draw.c): the resolved column bytes, copied at the
+    /// colfunc call site (C holds a `byte*` into the texture lump; the
+    /// port copies — same bytes, no lifetime tangle).
+    pub dc_column: Vec<u8>,
+    /// `walllights` (r_main.c): the `lighttable_t*` row the seg loop
+    /// indexes — C holds a pointer into `scalelight[]` or
+    /// `scalelightfixed[]`; the port holds a copy of the chosen row
+    /// (read-only by index).
+    pub walllights: Vec<i32>,
+    /// `scalelightfixed[MAXLIGHTSCALE]` (r_main.c): the fixedcolormap row
+    /// `R_SetupFrame` fills when the player has invulnerability/infrared.
+    pub scalelightfixed: Vec<i32>,
+    /// The seg loop's stepping state (r_segs.c:676-700 ->
+    /// `R_RenderSegLoop`): `topfrac`/`bottomfrac` + per-row steps, and
+    /// the two-sided wall's `pixhigh`/`pixlow` + steps.
+    pub topfrac: i32,
+    pub bottomfrac: i32,
+    pub topstep: i32,
+    pub bottomstep: i32,
+    pub pixhigh: i32,
+    pub pixhighstep: i32,
+    pub pixlow: i32,
+    pub pixlowstep: i32,
     /// r_data.c's caches (`R_InitData`) plus the render working state that
     /// exists for the renderer lane (tasks 1906-1908). Nothing reads it yet.
     pub rdata: RData,
@@ -683,6 +855,8 @@ impl Engine {
             demosequence: 0,
             advancedemo: false,
             wipegamestate: GS_DEMOSCREEN,
+            wipe_scr_start: Vec::new(),
+            wipe_scr_end: Vec::new(),
             bfgedition: false,
             automapactive: false,
             am_stopped: false,
@@ -716,6 +890,7 @@ impl Engine {
             level: None,
             blocklinks: Vec::new(),
             sector_thinglist: Vec::new(),
+            spritelights: Vec::new(),
             validcount: 1,
             onground: false,
             // vanilla's static `intercept_t intercepts[MAXINTERCEPTS]` is always
@@ -793,6 +968,95 @@ impl Engine {
             scaledviewwidth: 0,
             viewangletox: Vec::new(),
             xtoviewangle: Vec::new(),
+            curline: None,
+            sidedef: None,
+            linedef: None,
+            frontsector: None,
+            backsector: None,
+            drawsegs: vec![DrawSeg::default(); crate::r_bsp::MAXDRAWSEGS],
+            ds_p: 0,
+            solidsegs: vec![ClipRange::default(); crate::r_bsp::MAXSEGS],
+            newend: 0,
+            rw_angle1: 0,
+            sscount: 0,
+            extralight: 0,
+            rw_x: 0,
+            rw_stopx: 0,
+            rw_scale: 0,
+            rw_scalestep: 0,
+            rw_distance: 0,
+            rw_normalangle: 0,
+            rw_offset: 0,
+            rw_centerangle: 0,
+            rw_midtexturemid: 0,
+            rw_toptexturemid: 0,
+            rw_bottomtexturemid: 0,
+            worldtop: 0,
+            worldbottom: 0,
+            worldhigh: 0,
+            worldlow: 0,
+            markfloor: false,
+            markceiling: false,
+            segtextured: false,
+            midtexture: 0,
+            toptexture: 0,
+            bottomtexture: 0,
+            maskedtexture: false,
+            visplanes: Vec::new(),
+            lastvisplane: 0,
+            floorplane: None,
+            ceilingplane: None,
+            openings: Vec::new(),
+            lastopening: 0,
+            floorclip: Vec::new(),
+            ceilingclip: Vec::new(),
+            spanstart: Vec::new(),
+            spanstop: Vec::new(),
+            planeheight: 0,
+            yslope: Vec::new(),
+            distscale: Vec::new(),
+            basexscale: 0,
+            baseyscale: 0,
+            cachedheight: Vec::new(),
+            cacheddistance: Vec::new(),
+            cachedxstep: Vec::new(),
+            cachedystep: Vec::new(),
+            planezlight: None,
+            zlight: Vec::new(),
+            scalelight: Vec::new(),
+            pspritescale: 0,
+            pspriteiscale: 0,
+            skytexturemid: 0,
+            fixedcolormap: None,
+            ds_xfrac: 0,
+            ds_yfrac: 0,
+            ds_xstep: 0,
+            ds_ystep: 0,
+            ds_colormap: 0,
+            mfloorclip: vec![0; crate::r_main::SCREENWIDTH as usize],
+            mceilingclip: vec![0; crate::r_main::SCREENWIDTH as usize],
+            spryscale: 0,
+            sprtopscreen: 0,
+            ds_y: 0,
+            ds_x1: 0,
+            ds_x2: 0,
+            ds_iscale: 0,
+            ds_texturemid: 0,
+            ds_x: 0,
+            ds_yl: 0,
+            ds_yh: 0,
+            ds_source: None,
+            dc_column: Vec::new(),
+            walllights: Vec::new(),
+            scalelightfixed: Vec::new(),
+            topfrac: 0,
+            bottomfrac: 0,
+            topstep: 0,
+            bottomstep: 0,
+            pixhigh: 0,
+            pixhighstep: 0,
+            pixlow: 0,
+            pixlowstep: 0,
             rdata: RData::new(),
             itemrespawnque: Vec::new(),
             itemrespawntime: Vec::new(),
@@ -1506,6 +1770,10 @@ impl Engine {
         // wipe ever starts and the drawer runs directly.
         let wipe = self.gamestate != self.wipegamestate;
         if wipe {
+            // f_wipe.c:231 wipe_StartScreen (called from d_main.c:202):
+            // snapshot the outgoing screen before the drawer paints the
+            // incoming one over it.
+            self.wipe_scr_start = self.video.screen.clone();
             // WI_StartWipe + the melt: the animation is d_wipe_melt below —
             // it burns harness clock (I_Sleep) and M_Random, both visible to
             // the state hash. The normal finish_update gate is skipped while
@@ -1521,11 +1789,23 @@ impl Engine {
 
         match self.gamestate {
             GS_DEMOSCREEN => self.d_page_drawer(),
-            // R_RenderPlayerView (BSP walls, floors, sprites, the weapon):
-            // rendering only, no S/E/G lines and no random numbers, so the
-            // state comparison is unaffected. The 3D renderer is a later
-            // task; until it lands the level frame is not drawn.
-            GS_LEVEL => {}
+            // R_RenderPlayerView (d_main.c:243-244): the level view — the
+            // BSP traversal builds the clip/draw lists (M1); plane and
+            // masked drawing land with M2/M4. Rendering only: no S/E/G
+            // lines and no random numbers, so the state comparison is
+            // unaffected.
+            GS_LEVEL => {
+                if !self.automapactive && self.gametic != 0 {
+                    let player = self.displayplayer as u32;
+                    // The renderer threads the level through as a parameter
+                    // (R_StoreWallRange sets ML_MAPPED on linedefs), so it
+                    // is taken out of self for the duration of the frame.
+                    if let Some(mut lvl) = self.level.take() {
+                        self.r_render_player_view(&mut lvl, player);
+                        self.level = Some(lvl);
+                    }
+                }
+            }
             _ => {}
         }
 
@@ -1563,10 +1843,10 @@ impl Engine {
             return;
         }
 
-        // wipe update (d_main.c:301): melt the outgoing screen out. The loop
-        // burns harness clock through I_Sleep and consumes M_Random in
-        // wipe_initMelt — both are visible to the state hash. The pixel
-        // shuffling and wipe_StartScreen/wipe_EndScreen are rendering-only.
+        // wipe update (d_main.c:301-327): melt the outgoing screen out. The
+        // loop burns harness clock through I_Sleep and consumes M_Random in
+        // wipe_initMelt — both are visible to the state hash — and the
+        // pixel shuffling (f_wipe.c) moves indices inside the screen buffer.
         self.d_wipe_melt();
     }
 
@@ -1575,12 +1855,20 @@ impl Engine {
     /// `wipe_initMelt` draws its column schedule from `M_Random` (320 draws
     /// for the 320-wide screen) and the loop sleeps through `I_Sleep` until
     /// the melt finishes, so both `rndindex` and the harness clock move here.
-    /// The pixel shuffling is skipped: the state hash only sees the column
-    /// schedule's effect on `done` (how many iterations run) plus those two
-    /// side effects.
+    /// The pixel shuffling (f_wipe.c:133-207) now runs too, on the 320x200
+    /// index buffer: C reinterprets the screen as 160 `short` columns — the
+    /// byte pair `2i,2i+1` of every row — and the copies below move those
+    /// pairs. C's column-major xform of start/end is a layout trick for the
+    /// same access pattern; indexing row-major with stride SCREENWIDTH is
+    /// content-identical.
     fn d_wipe_melt(&mut self) {
         const SCREENWIDTH: i32 = 320;
         const SCREENHEIGHT: i32 = 200;
+        // f_wipe.c:243 wipe_EndScreen (d_main.c:309): the drawer has just
+        // painted the incoming screen; snapshot it, then restore the outgoing
+        // one (V_DrawBlock of the full screen is a copy).
+        self.wipe_scr_end = self.video.screen.clone();
+        self.video.screen.copy_from_slice(&self.wipe_scr_start);
         // y = Z_Malloc(width*sizeof(int)) in wipe_initMelt; width = SCREENWIDTH.
         let mut y = [0i32; SCREENWIDTH as usize];
         let mut go = false;
@@ -1611,23 +1899,56 @@ impl Engine {
                         y[i] = -15;
                     }
                 }
+                // wipe_initMelt's `memcpy(wipe_scr, wipe_scr_start, ...)`:
+                // the live buffer starts as the start screen. EndScreen
+                // already restored it; C memcpys again, so we do.
+                self.video.screen.copy_from_slice(&self.wipe_scr_start);
             }
             // wipe_doMelt: advance the columns, report whether the melt done.
             let mut done = true;
             let mut ticks = tics;
             while ticks > 0 {
                 ticks -= 1;
-                for i in 0..(SCREENWIDTH / 2) as usize {
-                    if y[i] < 0 {
-                        y[i] += 1;
-                        done = false;
-                    } else if y[i] < SCREENHEIGHT {
-                        let mut dy = if y[i] < 16 { y[i] + 1 } else { 8 };
-                        if y[i] + dy >= SCREENHEIGHT {
-                            dy = SCREENHEIGHT - y[i];
+                // The pixel shuffling borrows the screen and the two snapshot
+                // buffers at once — disjoint fields, so the borrow checker
+                // allows it.
+                {
+                    let screen = &mut self.video.screen[..];
+                    let end = &self.wipe_scr_end[..];
+                    let start = &self.wipe_scr_start[..];
+                    for i in 0..(SCREENWIDTH / 2) as usize {
+                        if y[i] < 0 {
+                            y[i] += 1;
+                            done = false;
+                        } else if y[i] < SCREENHEIGHT {
+                            let mut dy = if y[i] < 16 { y[i] + 1 } else { 8 };
+                            if y[i] + dy >= SCREENHEIGHT {
+                                dy = SCREENHEIGHT - y[i];
+                            }
+                            // Copy 1 (f_wipe.c:186-193): the end screen's
+                            // rows y0..y0+dy-1 land at the SAME rows of the
+                            // live screen — C's column-major source and
+                            // row-major dest meet at identical indices.
+                            let y0 = y[i];
+                            for j in 0..dy {
+                                let at = ((y0 + j) * SCREENWIDTH) as usize;
+                                let c = 2 * i;
+                                screen[at + c] = end[at + c];
+                                screen[at + c + 1] = end[at + c + 1];
+                            }
+                            y[i] += dy;
+                            // Copy 2 (f_wipe.c:194-201): the start screen's
+                            // top fills the rows below.
+                            let y1 = y[i];
+                            for j in 0..(SCREENHEIGHT - y1) {
+                                let d_at = ((y1 + j) * SCREENWIDTH) as usize;
+                                let s_at = (j * SCREENWIDTH) as usize;
+                                let c = 2 * i;
+                                screen[d_at + c] = start[s_at + c];
+                                screen[d_at + c + 1] = start[s_at + c + 1];
+                            }
+                            done = false;
                         }
-                        y[i] += dy;
-                        done = false;
                     }
                 }
             }

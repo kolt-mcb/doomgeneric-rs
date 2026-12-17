@@ -20,7 +20,7 @@
 //! yet, so running it leaves every trace line unchanged (the title trace and
 //! the `diff-demo-video` divergence both stay as they were).
 
-use crate::p_setup::FRACBITS;
+use crate::p_setup::{FRACBITS, FRACUNIT};
 use crate::r_main::SCREENWIDTH;
 use crate::w_wad::{Wads, PU_CACHE, PU_STATIC};
 
@@ -155,7 +155,13 @@ pub struct Vissprite {
     pub xiscale: i32,
     pub texturemid: i32,
     pub patch: i32,
-    pub colormap: Option<usize>,
+    /// C's `vis->colormap` (a `lighttable_t*`): the port keeps it in the
+    /// same offset space as `Engine::ds_colormap` — `None` = C's NULL
+    /// (shadow → fuzzcolfunc), `Some(off)` = the light-table offset
+    /// (`fixedcolormap`, the `colormaps` base 0 for FF_FULLBRIGHT, or a
+    /// `spritelights[index]` row entry). Consumed by the colfunc selection
+    /// in M5; `R_DrawVisSprite` currently keeps the base colfunc.
+    pub colormap: Option<i32>,
     pub mobjflags: i32,
 }
 
@@ -684,6 +690,56 @@ impl RData {
         }
     }
 
+    /// The column's bytes the way `R_DrawMaskedColumn` consumes them
+    /// (r_things.c:407 in C: `R_GetColumn(texnum, col) - 3` — the post
+    /// start: `topdelta`@0, pixel data@+3, stride `+length+4`).
+    ///
+    /// [`Engine::r_get_column`] returns the column at the stored offset,
+    /// which is post+3 (the data start — the C stores `columnofs+3`,
+    /// r_data.c:338, and the port mirrors that on its single-patch path),
+    /// so the masked walk needs the bytes 3 earlier:
+    /// - lump path: the patch lump holds the whole post chain, so
+    ///   `lump_data[lump][ofs-3..]` is the post start — C's exact pointer
+    ///   (`ofs >= 11` always: the column table starts after the header).
+    /// - composite path: C reads the 3 bytes before the decoded run inside
+    ///   the same block allocation and then "walks" them as posts — raw
+    ///   pixels, terminating on a 0xff byte or running off the end (C's
+    ///   undefined behavior). The port runs the same walk with
+    ///   out-of-bounds reads → 0 and no panics, which is what C effectively
+    ///   does on this data. `ofs < 3` (where C would read before the
+    ///   allocation) clamps to 0. In practice masked mids are single-patch
+    ///   → lump path.
+    pub fn r_get_masked_column<'s, 'w>(
+        &'s mut self,
+        tex: i32,
+        col: i32,
+        wads: &'w mut Wads,
+    ) -> ColumnRef<'s, 'w> {
+        let ti = tex as usize;
+        // C: `col &= texturewidthmask[texnum]` (r_data.c:391).
+        let col = col & self.texturewidthmask[ti];
+        let lump = self.texturecolumnlump[ti][col as usize];
+        let ofs = self.texturecolumnofs[ti][col as usize] as usize;
+
+        if lump > 0 {
+            wads.cache_lump_num(lump as usize, PU_CACHE);
+            let start = ofs.saturating_sub(3);
+            return ColumnRef::Lump(&wads.lump_data(lump as usize)[start..]);
+        }
+        if self.texturecomposite[ti].is_none() {
+            self.r_generate_composite(tex, wads);
+        }
+        match self.texturecomposite[ti] {
+            Some(ref block) => {
+                let start = ofs.saturating_sub(3);
+                ColumnRef::Composite(&block[start..])
+            }
+            None => crate::engine::i_error(&format!(
+                "R_GetMaskedColumn: texture {tex} has no composite block"
+            )),
+        }
+    }
+
     /// `R_InitFlats` (r_data.c:637): locate the flat range and its translation
     /// table.
     fn r_init_flats(&mut self, wads: &mut Wads) {
@@ -761,11 +817,30 @@ impl RData {
 }
 
 impl crate::engine::Engine {
-    /// `R_Init` (r_main.c:767): load the renderer's data caches, then build
-    /// the view-angle tables. Previously an empty stub (the renderer was not
-    /// ported); now it populates the r_data caches, which nothing reads yet.
+    /// `R_Init` (r_main.c:767-787): load the renderer's data caches, then
+    /// set the view size, light tables and sky mid. Previously an empty
+    /// stub (the renderer was not ported); now it populates the r_data
+    /// caches.
     pub fn r_init(&mut self) {
         self.rdata.r_init_data(&mut self.wads);
+        // C's order: R_InitData, R_InitPointToAngle, R_InitTables (ported
+        // elsewhere), R_SetViewSize(screenblocks, detailLevel),
+        // R_InitPlanes (a no-op, r_plane.c:94-97), R_InitLightTables,
+        // R_InitSkyMap, R_InitTranslationTables (r_init_data builds the
+        // translation tables), framecount = 0.
+        //
+        // R_SetViewSize only latches setblocks/setdetail/setsizeneeded —
+        // WITHOUT it, setblocks stays 0 and the first
+        // R_ExecuteSetViewSize builds viewwidth=0, silently emptying
+        // every plane/sprite scale table. C reaches the first draw with
+        // setblocks=10 (screenblocks default, m_menu.c:78) and
+        // detailLevel=0 (m_menu.c:77), so the harness runs the Normal
+        // draw variants.
+        self.r_set_view_size(self.screenblocks, self.detail_level);
+        self.r_init_light_tables();
+        // R_InitSkyMap (r_sky.c:47-51) sets only skytexturemid; the sky
+        // flat itself resolves per-level in G_InitNew.
+        self.skytexturemid = 100 * FRACUNIT;
         self.r_init_texture_mapping();
     }
 
